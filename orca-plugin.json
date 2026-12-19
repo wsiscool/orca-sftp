@@ -1,0 +1,128 @@
+{
+  "manifestVersion": 2,
+  "id": "sftp-manager",
+  "publisher": "wangshuo",
+  "name": "SFTP 文件管理",
+  "version": "0.1.0",
+  "icon": "assets/icon.png",
+  "description": "原生简体中文 Orca SFTP 文件管理插件：双栏/标签自适应浏览、自动发现 Orca 与 SSH 主机、现场同 IP 换机模式、可控传输队列、冲突备份保护、快速编辑与实时日志追踪。",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "dist/worker.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "sftp-manager",
+        "title": "SFTP 文件管理",
+        "icon": "folder",
+        "entry": "panel/index.html",
+        "ui": "html"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "sftp-workspace",
+        "title": "SFTP 主界面",
+        "entry": "panel/index.html",
+        "extensions": [".orcasftp"]
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "sftp-status",
+        "text": "SFTP",
+        "icon": "folder",
+        "tone": "neutral",
+        "tooltip": "Orca SFTP — 连接与传输状态",
+        "command": "sftp.status"
+      }
+    ],
+    "commands": [
+      {
+        "id": "sftp.status",
+        "title": "Orca SFTP: 查看队列状态"
+      },
+      {
+        "id": "sftp.pauseAll",
+        "title": "Orca SFTP: 暂停全部传输"
+      },
+      {
+        "id": "sftp.resumeAll",
+        "title": "Orca SFTP: 恢复全部传输"
+      },
+      {
+        "id": "sftp.refreshHosts",
+        "title": "Orca SFTP: 刷新主机列表"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.changed"
+      }
+    ],
+    "settings": [
+      {
+        "key": "defaultLayout",
+        "title": "默认面板布局",
+        "description": "标签页适合较窄侧边栏，分栏视图适合宽屏双栏操作。",
+        "type": "string",
+        "default": "tabs",
+        "enum": ["tabs", "split"],
+        "enumLabels": ["标签页（本地 / 远程 / 传输）", "左右分栏（本地 | 远程）"]
+      },
+      {
+        "key": "maxConcurrentTransfers",
+        "title": "最大并发传输数",
+        "description": "传输队列同时执行的上传/下载任务上限。",
+        "type": "integer",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 6
+      },
+      {
+        "key": "showHiddenFiles",
+        "title": "显示隐藏文件",
+        "description": "默认是否显示以点（.）开头的文件和目录。",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "notifyOnQueueComplete",
+        "title": "传输完成桌面通知",
+        "description": "全部队列任务完成时弹出 Orca 桌面通知。",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "maxEditableFileKB",
+        "title": "快速编辑器最大文件大小（KB）",
+        "description": "防止在内置编辑器中误开过大文件的安全上限。",
+        "type": "integer",
+        "default": 1024,
+        "minimum": 64,
+        "maximum": 4096
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "secrets:own"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "notifications:show"
+    }
+  ]
+}
