@@ -2,27 +2,28 @@ import { render } from 'preact'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { PluginRequestArgs, PluginRequestOutput, PluginRequests } from 'orca'
 import '../protocol.ts'
-import type {
-  BookmarkEntry,
-  ConflictResolution,
-  EditorFilePayload,
-  FileEntry,
-  HostKeyPrompt,
-  HostProfile,
-  HostSource,
-  HostStatusSnapshot,
-  LayoutMode,
-  LineEnding,
-  PersistedSessionState,
-  PluginUserSettings,
-  SaveHostInput,
-  Side,
-  TailChunkEvent,
-  TailEndedEvent,
-  TransferConflict,
-  TransferDirection,
-  TransferSnapshot,
-  WorkspaceHint
+import {
+  DEFAULT_PLUGIN_SETTINGS,
+  type BookmarkEntry,
+  type ConflictResolution,
+  type EditorFilePayload,
+  type FileEntry,
+  type HostKeyPrompt,
+  type HostProfile,
+  type HostSource,
+  type HostStatusSnapshot,
+  type LayoutMode,
+  type LineEnding,
+  type PersistedSessionState,
+  type PluginUserSettings,
+  type SaveHostInput,
+  type Side,
+  type TailChunkEvent,
+  type TailEndedEvent,
+  type TransferConflict,
+  type TransferDirection,
+  type TransferSnapshot,
+  type WorkspaceHint
 } from '../shared/types.ts'
 import { MSG } from '../shared/messages.ts'
 import { FilePane } from './components/FilePane.tsx'
@@ -64,16 +65,10 @@ const EMPTY_TRANSFERS: TransferSnapshot = {
   errorCount: 0,
   completedCount: 0,
   skippedCount: 0,
-  maxConcurrent: 3
+  maxConcurrent: DEFAULT_PLUGIN_SETTINGS.maxConcurrentTransfers
 }
 
-const DEFAULT_SETTINGS: PluginUserSettings = {
-  defaultLayout: 'split',
-  maxConcurrentTransfers: 3,
-  showHiddenFiles: false,
-  notifyOnQueueComplete: true,
-  maxEditableFileKB: 1024
-}
+const DEFAULT_SETTINGS: PluginUserSettings = DEFAULT_PLUGIN_SETTINGS
 
 const NARROW_BREAKPOINT = 640
 const MAX_TAIL_LINES = 5000
@@ -142,11 +137,11 @@ function App() {
   const [workspaceHint, setWorkspaceHint] = useState<WorkspaceHint | null>(null)
 
   // 布局与标签页
-  const [layoutPref, setLayoutPref] = useState<LayoutMode>('split')
+  const [layoutPref, setLayoutPref] = useState<LayoutMode>(DEFAULT_SETTINGS.defaultLayout)
   const [activeTab, setActiveTab] = useState<'local' | 'remote' | 'transfers'>('local')
   const [splitRatio, setSplitRatio] = useState(0.5)
   const [draggingSplit, setDraggingSplit] = useState(false)
-  const [showHidden, setShowHidden] = useState(false)
+  const [showHidden, setShowHidden] = useState(DEFAULT_SETTINGS.showHiddenFiles)
 
   // 本地目录状态
   const [localPath, setLocalPath] = useState('')
@@ -362,7 +357,7 @@ function App() {
         applyTransferSnapshot(data.transfers, true)
 
         const session = data.session
-        const initialLayout = session.layoutMode ?? data.settings.defaultLayout ?? 'split'
+        const initialLayout = session.layoutMode ?? data.settings.defaultLayout ?? DEFAULT_SETTINGS.defaultLayout
         setLayoutPref(initialLayout)
         setActiveTab(session.activeTab ?? 'local')
         if (typeof session.splitRatio === 'number' && session.splitRatio >= 0.25 && session.splitRatio <= 0.75) {

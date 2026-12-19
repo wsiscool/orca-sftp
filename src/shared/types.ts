@@ -100,6 +100,14 @@ export interface PluginUserSettings {
   maxEditableFileKB: number
 }
 
+export const DEFAULT_PLUGIN_SETTINGS: PluginUserSettings = {
+  defaultLayout: 'tabs',
+  maxConcurrentTransfers: 2,
+  showHiddenFiles: true,
+  notifyOnQueueComplete: true,
+  maxEditableFileKB: 1024
+}
+
 export interface PersistedSessionState {
   layoutMode?: LayoutMode
   lastHostId: string | null

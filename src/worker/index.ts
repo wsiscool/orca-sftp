@@ -4,15 +4,16 @@ import '../protocol.ts'
 import { formatBytes } from '../shared/file-utils.ts'
 import { MSG } from '../shared/messages.ts'
 import { posixBasename, posixDirname, posixNormalize } from '../shared/path-utils.ts'
-import type {
-  BookmarkEntry,
-  HostProfile,
-  HostStatusSnapshot,
-  PersistedSessionState,
-  PluginUserSettings,
-  SaveHostInput,
-  TransferSnapshot,
-  WorkspaceHint
+import {
+  DEFAULT_PLUGIN_SETTINGS,
+  type BookmarkEntry,
+  type HostProfile,
+  type HostStatusSnapshot,
+  type PersistedSessionState,
+  type PluginUserSettings,
+  type SaveHostInput,
+  type TransferSnapshot,
+  type WorkspaceHint
 } from '../shared/types.ts'
 import { discoverAllHosts } from './host-discovery.ts'
 import { replaceKnownHostKey, trustKnownHostKey } from './known-hosts.ts'
@@ -41,13 +42,7 @@ const STORAGE_BOOKMARKS = 'sftp.bookmarks.v1'
 const STORAGE_SESSION = 'sftp.session.v1'
 const SECRET_PREFIX = 'host-secret:'
 
-const DEFAULT_SETTINGS: PluginUserSettings = {
-  defaultLayout: 'tabs',
-  maxConcurrentTransfers: 2,
-  showHiddenFiles: true,
-  notifyOnQueueComplete: true,
-  maxEditableFileKB: 1024
-}
+const DEFAULT_SETTINGS: PluginUserSettings = DEFAULT_PLUGIN_SETTINGS
 
 const DEFAULT_SESSION: PersistedSessionState = {
   lastHostId: null,
