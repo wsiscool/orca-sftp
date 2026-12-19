@@ -1,4 +1,6 @@
 import crypto from 'node:crypto'
+import fs from 'node:fs/promises'
+import path from 'node:path'
 import type { Disposable, OrcaWorkerApi, OrcaWorkspaceListItem } from 'orca/worker'
 import '../protocol.ts'
 import { formatBytes } from '../shared/file-utils.ts'
@@ -65,7 +67,7 @@ function clampInt(val: unknown, fallback: number, min: number, max: number): num
 function normalizeSettings(raw: Record<string, unknown> | undefined): PluginUserSettings {
   if (!raw) return { ...DEFAULT_SETTINGS }
   return {
-    defaultLayout: raw.defaultLayout === 'split' ? 'split' : 'tabs',
+    defaultLayout: raw.defaultLayout === 'tabs' ? 'tabs' : 'split',
     maxConcurrentTransfers: clampInt(raw.maxConcurrentTransfers, DEFAULT_SETTINGS.maxConcurrentTransfers, 1, 6),
     showHiddenFiles: typeof raw.showHiddenFiles === 'boolean' ? raw.showHiddenFiles : DEFAULT_SETTINGS.showHiddenFiles,
     notifyOnQueueComplete:
@@ -166,8 +168,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
 
   const handlePanel: typeof orca.panels.handle = (name, handler) =>
-    orca.panels.handle(name, async (input) => {
-      const result = await handler(input)
+    orca.panels.handle(name, async (input, context) => {
+      const result = await handler(input, context)
       return cleanJson(result)
     })
 
@@ -214,7 +216,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         .call('statusBar.update', {
           id: 'sftp-status',
           text: `SFTP ${snap.activeCount} 传输中 ${pct}%`,
-          tooltip: `已连接 ${connectedCount} 台主机 · 活动 ${snap.activeCount} · 排队 ${snap.queuedCount} · 速率 ${formatBytes(totalSpeed)}/s`,
+          tooltip: `已连接 ${connectedCount} 台主机 · 活动 ${snap.activeCount} · 排队 ${snap.queuedCount} · 速率 ${formatBytes(totalSpeed)}/s · 点击打开 SFTP 主面板`,
           tone: 'accent'
         })
         .catch(() => undefined)
@@ -225,7 +227,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         .call('statusBar.update', {
           id: 'sftp-status',
           text: `SFTP ${snap.errorCount} 失败`,
-          tooltip: `已连接 ${connectedCount} 台主机 · ${snap.errorCount} 项传输失败`,
+          tooltip: `已连接 ${connectedCount} 台主机 · ${snap.errorCount} 项传输失败 · 点击打开 SFTP 主面板`,
           tone: 'danger'
         })
         .catch(() => undefined)
@@ -235,7 +237,10 @@ export default function activate(orca: OrcaWorkerApi): void {
       .call('statusBar.update', {
         id: 'sftp-status',
         text: connectedCount > 0 ? `SFTP (${connectedCount})` : MSG.statusBarIdle,
-        tooltip: connectedCount > 0 ? `已连接 ${connectedCount} 台远程主机` : 'Orca SFTP — 未连接远程主机',
+        tooltip:
+          connectedCount > 0
+            ? `已连接 ${connectedCount} 台远程主机 · 点击打开 SFTP 主面板`
+            : 'Orca SFTP — 点击在主面板打开',
         tone: connectedCount > 0 ? 'success' : 'neutral'
       })
       .catch(() => undefined)
@@ -367,6 +372,85 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
   }
 
+  async function openMainEditorTab(): Promise<{
+    opened: true
+    workspaceId: string
+    path: string
+  }> {
+    const [ctx, listRes] = await Promise.all([
+      orca.host.call('workspace.readContext').catch(() => null),
+      orca.host.call('workspace.list').catch(() => ({ workspaces: [], truncated: false }))
+    ])
+
+    const isLocalWorkspace = (ws: OrcaWorkspaceListItem): boolean =>
+      Boolean(ws.path?.trim()) && (!ws.hostId || ws.hostId === 'local')
+
+    const focusedWorkspace =
+      ctx && listRes.workspaces.length > 0
+        ? (ctx.workspaceId && listRes.workspaces.find((w) => w.id === ctx.workspaceId)) ||
+          listRes.workspaces.find((w) => w.name === ctx.displayName) ||
+          null
+        : null
+
+    const targetWorkspace =
+      (focusedWorkspace && isLocalWorkspace(focusedWorkspace) ? focusedWorkspace : null) ||
+      listRes.workspaces.find(isLocalWorkspace) ||
+      null
+
+    if (!targetWorkspace) {
+      const msg = '未找到可用的本地 Orca 工作区，请先在 Orca 中打开一个本地项目或工作区'
+      orca.log(`打开主面板失败：${msg}`)
+      void orca.host
+        .call('notifications.show', {
+          title: 'Orca SFTP',
+          body: msg
+        })
+        .catch(() => undefined)
+      throw new Error(msg)
+    }
+
+    const orcaDir = path.join(targetWorkspace.path, '.orca')
+    const gitignorePath = path.join(orcaDir, '.gitignore')
+    const entryFilePath = path.join(orcaDir, 'sftp.orcasftp')
+
+    await fs.mkdir(orcaDir, { recursive: true })
+    try {
+      await fs.writeFile(gitignorePath, '*\n', { encoding: 'utf8', flag: 'wx' })
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== 'EEXIST') throw err
+    }
+    try {
+      await fs.writeFile(
+        entryFilePath,
+        `${JSON.stringify({ type: 'orca-sftp-workspace' }, null, 2)}\n`,
+        { encoding: 'utf8', flag: 'wx' }
+      )
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== 'EEXIST') throw err
+    }
+
+    // 若目标工作区非当前聚焦工作区，先切换过去再打开标签页
+    if (!focusedWorkspace || focusedWorkspace.id !== targetWorkspace.id) {
+      await orca.host.call('workspace.open', { workspaceId: targetWorkspace.id }).catch(() => undefined)
+    }
+
+    const relativeEntryPath = '.orca/sftp.orcasftp'
+    let openedPath = relativeEntryPath
+    try {
+      await orca.host.call('editor.open', { workspaceId: targetWorkspace.id, path: relativeEntryPath })
+    } catch (err) {
+      const code = (err as { code?: string } | null)?.code
+      if (code === 'capability_denied' || code === 'not_permitted' || code === 'unavailable') {
+        orca.log(`打开主面板失败 (${code}): ${err instanceof Error ? err.message : String(err)}`)
+        throw err
+      }
+      await orca.host.call('editor.open', { workspaceId: targetWorkspace.id, path: entryFilePath })
+      openedPath = entryFilePath
+    }
+
+    return { opened: true, workspaceId: targetWorkspace.id, path: openedPath }
+  }
+
   async function connectHostInternal(
     host: HostProfile,
     overrideSecrets?: ConnectionSecrets
@@ -435,6 +519,9 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   // 注册宿主命令
   activeDisposers.push(
+    orca.commands.register('sftp.openMain', async () => {
+      return openMainEditorTab()
+    }),
     orca.commands.register('sftp.status', () => {
       const snap = transferManager.getSnapshot()
       const connectedCount = pool.getConnectedHostIds().length

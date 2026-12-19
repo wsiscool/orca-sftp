@@ -14,15 +14,6 @@
   "pluginApi": 1,
   "main": "dist/worker.mjs",
   "contributes": {
-    "panels": [
-      {
-        "id": "sftp-manager",
-        "title": "SFTP 文件管理",
-        "icon": "folder",
-        "entry": "panel/index.html",
-        "ui": "html"
-      }
-    ],
     "customEditors": [
       {
         "id": "sftp-workspace",
@@ -31,17 +22,28 @@
         "extensions": [".orcasftp"]
       }
     ],
+    "newFiles": [
+      {
+        "id": "new-sftp-workspace",
+        "title": "SFTP 主界面",
+        "extension": ".orcasftp"
+      }
+    ],
     "statusBarItems": [
       {
         "id": "sftp-status",
         "text": "SFTP",
         "icon": "folder",
         "tone": "neutral",
-        "tooltip": "Orca SFTP — 连接与传输状态",
-        "command": "sftp.status"
+        "tooltip": "点击在主面板打开 Orca SFTP",
+        "command": "sftp.openMain"
       }
     ],
     "commands": [
+      {
+        "id": "sftp.openMain",
+        "title": "Orca SFTP: 在主面板打开"
+      },
       {
         "id": "sftp.status",
         "title": "Orca SFTP: 查看队列状态"
@@ -67,12 +69,12 @@
     "settings": [
       {
         "key": "defaultLayout",
-        "title": "默认面板布局",
-        "description": "标签页适合较窄侧边栏，分栏视图适合宽屏双栏操作。",
+        "title": "默认界面布局",
+        "description": "宽屏主面板推荐使用左右分栏，窗口较窄时会自动切换为标签页。",
         "type": "string",
-        "default": "tabs",
-        "enum": ["tabs", "split"],
-        "enumLabels": ["标签页（本地 / 远程 / 传输）", "左右分栏（本地 | 远程）"]
+        "default": "split",
+        "enum": ["split", "tabs"],
+        "enumLabels": ["左右分栏（本地 | 远程）", "标签页（本地 / 远程 / 传输）"]
       },
       {
         "key": "maxConcurrentTransfers",
@@ -111,6 +113,9 @@
   "capabilities": [
     {
       "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
     },
     {
       "kind": "storage:own"

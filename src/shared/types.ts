@@ -101,7 +101,7 @@ export interface PluginUserSettings {
 }
 
 export const DEFAULT_PLUGIN_SETTINGS: PluginUserSettings = {
-  defaultLayout: 'tabs',
+  defaultLayout: 'split',
   maxConcurrentTransfers: 2,
   showHiddenFiles: true,
   notifyOnQueueComplete: true,

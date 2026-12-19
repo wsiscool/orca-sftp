@@ -62,6 +62,8 @@ declare module 'orca/worker' {
     call(method: 'notifications.show', params: OrcaNotificationInput): Promise<{ delivered: boolean }>
     call(method: 'workspace.readContext'): Promise<OrcaWorkspaceContext | null>
     call(method: 'workspace.list'): Promise<{ workspaces: OrcaWorkspaceListItem[]; truncated: boolean }>
+    call(method: 'editor.open', params: { workspaceId: string; path: string }): Promise<{ opened: true }>
+    call(method: 'workspace.open', params: { workspaceId: string }): Promise<{ opened: true }>
     call(method: string, params?: unknown): Promise<unknown>
   }
 
@@ -94,7 +96,10 @@ declare module 'orca/worker' {
     panels: {
       handle<K extends keyof PluginRequests>(
         name: K,
-        handler: (input: PluginRequestInput<K>) => Promise<PluginRequestOutput<K>> | PluginRequestOutput<K>
+        handler: (
+          input: PluginRequestInput<K>,
+          context?: { panel?: { id: string; surface: 'panel' | 'editor'; contributionId: string } }
+        ) => Promise<PluginRequestOutput<K>> | PluginRequestOutput<K>
       ): Disposable
       post(event: string, payload?: unknown, options?: { panel?: string }): void
     }
@@ -110,6 +115,9 @@ interface OrcaPanelGlobal {
     on(event: string, handler: (payload: unknown) => void): { dispose(): void }
   }
   on?(event: string, handler: (payload: unknown) => void): { dispose(): void }
+  readonly document?: {
+    get?(): Promise<unknown>
+  }
 }
 
 declare const orca: OrcaPanelGlobal

@@ -138,6 +138,7 @@ function App() {
 
   // 布局与标签页
   const [layoutPref, setLayoutPref] = useState<LayoutMode>(DEFAULT_SETTINGS.defaultLayout)
+  const hasExplicitLayoutRef = useRef(false)
   const [activeTab, setActiveTab] = useState<'local' | 'remote' | 'transfers'>('local')
   const [splitRatio, setSplitRatio] = useState(0.5)
   const [draggingSplit, setDraggingSplit] = useState(false)
@@ -347,6 +348,8 @@ function App() {
         const data = await requestWorker('app.bootstrap')
         if (cancelled) return
 
+        void orca.document?.get?.().catch(() => undefined)
+
         setLocalHome(data.localHome)
         setSettings(data.settings)
         setShowHidden(Boolean(data.settings.showHiddenFiles))
@@ -357,6 +360,7 @@ function App() {
         applyTransferSnapshot(data.transfers, true)
 
         const session = data.session
+        hasExplicitLayoutRef.current = Boolean(session.layoutMode)
         const initialLayout = session.layoutMode ?? data.settings.defaultLayout ?? DEFAULT_SETTINGS.defaultLayout
         setLayoutPref(initialLayout)
         setActiveTab(session.activeTab ?? 'local')
@@ -443,6 +447,9 @@ function App() {
         if (nextSettings && typeof nextSettings === 'object') {
           setSettings(nextSettings)
           setShowHidden(Boolean(nextSettings.showHiddenFiles))
+          if (!hasExplicitLayoutRef.current) {
+            setLayoutPref(nextSettings.defaultLayout)
+          }
         }
       }),
       orca.plugin.on('workspace.updated', (raw) => {
@@ -484,7 +491,7 @@ function App() {
     if (!bootstrapped) return
     const timer = window.setTimeout(() => {
       const payload: Partial<PersistedSessionState> = {
-        layoutMode: layoutPref,
+        ...(hasExplicitLayoutRef.current ? { layoutMode: layoutPref } : {}),
         lastHostId: selectedHostId,
         lastLocalPath: localPath || null,
         remotePathsByHost,
@@ -1252,7 +1259,10 @@ function App() {
                   ? `切换为${MSG.layout.tabs}`
                   : `切换为${MSG.layout.split}`
             }
-            onClick={() => setLayoutPref((prev) => (prev === 'split' ? 'tabs' : 'split'))}
+            onClick={() => {
+              hasExplicitLayoutRef.current = true
+              setLayoutPref((prev) => (prev === 'split' ? 'tabs' : 'split'))
+            }}
           >
             {effectiveLayout === 'split' ? MSG.layout.split : MSG.layout.tabs}
           </button>
