@@ -1,6 +1,6 @@
 {
   "name": "orca-sftp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "Bilingual (English / Simplified Chinese) SFTP file manager plugin for Orca IDE with dual-pane workspace, transfer queue, field device swap mode, quick editor, and live log tail",

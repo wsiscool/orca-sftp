@@ -1,8 +1,8 @@
 {
   "manifestVersion": 2,
   "id": "sftp-manager",
-  "name": "Orca SFTP",
-  "version": "0.2.0",
+  "name": "SFTP for Orca",
+  "version": "0.2.1",
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.png",
@@ -38,7 +38,7 @@
     "customEditors": [
       {
         "id": "sftp-workspace",
-        "title": "Orca SFTP",
+        "title": "SFTP for Orca",
         "entry": "panel/index.html",
         "extensions": [".orcasftp"]
       }
@@ -46,7 +46,7 @@
     "newFiles": [
       {
         "id": "new-sftp-workspace",
-        "title": "Orca SFTP Workspace",
+        "title": "SFTP Workspace",
         "extension": ".orcasftp"
       }
     ],
@@ -56,30 +56,30 @@
         "text": "SFTP",
         "icon": "folder",
         "tone": "neutral",
-        "tooltip": "Orca SFTP — Click to open in main editor",
+        "tooltip": "SFTP for Orca — Click to open in main editor",
         "command": "sftp.openMain"
       }
     ],
     "commands": [
       {
         "id": "sftp.openMain",
-        "title": "Orca SFTP: Open Main Panel"
+        "title": "SFTP: Open Main Panel"
       },
       {
         "id": "sftp.status",
-        "title": "Orca SFTP: Show Queue Status"
+        "title": "SFTP: Show Queue Status"
       },
       {
         "id": "sftp.pauseAll",
-        "title": "Orca SFTP: Pause All Transfers"
+        "title": "SFTP: Pause All Transfers"
       },
       {
         "id": "sftp.resumeAll",
-        "title": "Orca SFTP: Resume All Transfers"
+        "title": "SFTP: Resume All Transfers"
       },
       {
         "id": "sftp.refreshHosts",
-        "title": "Orca SFTP: Refresh Host List"
+        "title": "SFTP: Refresh Host List"
       }
     ],
     "events": [
