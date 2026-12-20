@@ -1,5 +1,5 @@
 import * as esbuild from 'esbuild'
-import { mkdir, copyFile, rm } from 'node:fs/promises'
+import { mkdir, copyFile, cp, rm } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -79,7 +79,8 @@ async function stageCleanPluginDir() {
     copyFile(resolve(root, 'orca-plugin.json'), resolve(stage, 'orca-plugin.json')),
     copyFile(resolve(root, 'LICENSE'), resolve(stage, 'LICENSE')),
     copyFile(resolve(root, 'README.md'), resolve(stage, 'README.md')),
-    copyFile(resolve(root, 'assets/icon.png'), resolve(stage, 'assets/icon.png')),
+    copyFile(resolve(root, 'README.zh-CN.md'), resolve(stage, 'README.zh-CN.md')),
+    cp(resolve(root, 'assets'), resolve(stage, 'assets'), { recursive: true }),
     copyFile(resolve(root, 'dist/worker.mjs'), resolve(stage, 'dist/worker.mjs')),
     copyFile(resolve(root, 'panel/index.html'), resolve(stage, 'panel/index.html')),
     copyFile(resolve(root, 'panel/app.js'), resolve(stage, 'panel/app.js')),

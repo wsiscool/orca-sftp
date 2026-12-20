@@ -1,11 +1,27 @@
 {
   "manifestVersion": 2,
   "id": "sftp-manager",
-  "publisher": "wangshuo",
   "name": "SFTP 文件管理",
   "version": "0.1.0",
   "icon": "assets/icon.png",
-  "description": "原生简体中文 Orca SFTP 文件管理插件：双栏/标签自适应浏览、自动发现 Orca 与 SSH 主机、现场同 IP 换机模式、可控传输队列、冲突备份保护、快速编辑与实时日志追踪。",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "Orca SFTP 原生简体中文双栏文件管理主界面"
+  },
+  "screenshots": [
+    {
+      "path": "assets/screenshot.png",
+      "alt": "Orca SFTP 原生简体中文双栏文件管理主界面，左侧本地目录、右侧远程主机与底部紧凑传输队列",
+      "caption": "主编辑区全宽双栏布局：本地与远程目录浏览、书签导航与底部紧凑传输队列"
+    }
+  ],
+  "description": "原生简体中文 Orca SFTP 文件管理插件：主面板全宽双栏/标签自适应浏览、自动发现 Orca 与 SSH 主机、现场同 IP 换机模式、可控传输队列、冲突备份保护、快速编辑与实时日志追踪。",
+  "author": {
+    "name": "wsiscool",
+    "url": "https://github.com/wsiscool"
+  },
+  "repository": "https://github.com/wsiscool/orca-sftp",
+  "homepage": "https://github.com/wsiscool/orca-sftp#readme",
   "license": "MIT",
   "engines": {
     "orca": ">=1.4.248"

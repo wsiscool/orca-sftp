@@ -9,7 +9,8 @@
     "build": "node scripts/build.mjs",
     "watch": "node scripts/build.mjs --watch",
     "typecheck": "tsc -p . --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.ts"
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "release:check": "npm run typecheck && npm run test && npm run build && orca plugin validate . && orca plugin check . && orca plugin validate ./plugin"
   },
   "dependencies": {
     "preact": "^10.26.4",

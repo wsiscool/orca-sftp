@@ -1,27 +1,70 @@
+**English** | [简体中文](./README.zh-CN.md)
+
 # Orca SFTP
 
-原生简体中文 Orca IDE SFTP 文件管理插件，轻量、安全、开箱即用。
+A lightweight, secure, native Simplified Chinese SFTP file manager plugin for [Orca IDE](https://onorca.dev) (`>= 1.4.248`).
 
-## 核心特性
+![Orca SFTP dual-pane workspace](assets/cover.png)
 
-- **纯主面板双栏体验**：不占用右侧边栏，点击 Orca 底部状态栏 `SFTP`、执行命令 `Orca SFTP: 在主面板打开` 或新建 `.orcasftp` 文件即可在主编辑区全宽打开；宽屏（`>= 640px`）默认左右分栏，窗口较窄（`< 640px`）自动切换标签页（本地 / 远程 / 传输）。
-- **主机自动发现与连接管理**：自动合并 Orca SSH Hosts、`~/.ssh/config` 与手动保存连接；密码与私钥口令仅存入系统加密凭据库（`secrets:own`）。
-- **安全指纹校验 + 现场同 IP 换机模式**：默认先验 `known_hosts` 再发凭据，指纹变更支持一键替换重连；针对现场同 IP 多台设备频繁切换，提供单连接级“忽略主机指纹变更”开关。
-- **可控传输队列与冲突保护**：并发上传/下载、暂停/恢复/取消、`.orca-sftp.part` 断点续传、覆盖前支持 `.bak` 备份/重命名/跳过、下载路径穿越防护，分栏底部单行紧凑进度条。
-- **高频快捷工具**：受体积上限与二进制校验保护的快速文本编辑器（`Ctrl/Cmd+S` 保存）与实时日志追踪（`tail -f`）。
+## Features
 
-## 开发与构建
+- **Full-Width Main Editor Experience**: Opens directly as a full-width editor tab without cluttering the right sidebar. Launch it by clicking **`SFTP`** in the Orca status bar, running **`Orca SFTP: 在主面板打开`**, or opening any `.orcasftp` file. Uses a resizable split view (Local | Remote) at `>= 640px` and automatically adapts to compact tabs below `640px`.
+- **Automatic Host Discovery & Encrypted Credentials**: Merges Orca SSH hosts, `~/.ssh/config` (including `Include` directives and single-hop `ProxyJump`), and manually saved connections. Passwords and key passphrases are stored exclusively in Orca's encrypted secret store (`secrets:own`) and never written in plaintext.
+- **Host-Key Verification & Field Swap Mode**: Verifies remote host fingerprints against `known_hosts` (plain, `[host]:port`, and hashed `|1|` entries) before sending any credentials, with one-click fingerprint replacement when a device is replaced. Includes an opt-in per-connection *"Ignore host key mismatch"* toggle for field engineers rotating multiple devices on the same IP without polluting `known_hosts`.
+- **Controllable Transfer Queue & Conflict Guards**: Concurrent uploads and downloads (1–6 workers), pause/resume/cancel, `.orca-sftp.part` resumable writes with streaming integrity verification, conflict handling (`.bak` backup + overwrite, overwrite, auto-rename, or skip), strict path-traversal blocking on downloads, and a compact single-row bottom progress bar.
+- **Built-In Quick Tools**: Size-guarded, binary-safe quick text editor (`Ctrl/Cmd+S` save with line-ending preservation and external modification conflict checks) plus a live log viewer (`tail -f`) for both local and remote files.
+
+## Installation
+
+### From Orca Community Plugins or GitHub
+
+1. In Orca, open **Settings → Plugins → Community**, search for `SFTP 文件管理` (`wsiscool.sftp-manager`), and install it; or
+2. Install via the Orca CLI:
+
+```bash
+orca plugin install wsiscool/orca-sftp
+# Review the requested capabilities and re-run with --approve <fingerprint>
+```
+
+### How to Open
+
+- Click **`SFTP`** in the bottom Orca status bar;
+- Run **`Orca SFTP: 在主面板打开`** from the command palette;
+- Create or open any `*.orcasftp` file in your workspace.
+
+## Permissions
+
+This plugin requests only the minimal capabilities required for SFTP file management:
+
+| Capability | Purpose |
+| --- | --- |
+| `workspace:read` | Read the active workspace path for one-click navigation to the current workspace directory |
+| `workspace:write` | Open the SFTP main editor tab via `editor.open` using `.orca/sftp.orcasftp` (auto-creates `.orca/.gitignore` with `*` so Git status stays clean) |
+| `storage:own` | Persist manually added host metadata (never credentials), directory bookmarks, and layout session preferences |
+| `secrets:own` | Store SSH passwords and private-key passphrases in Orca's OS-backed encrypted secrets store |
+| `settings:own` | Read and react to plugin settings (default layout, concurrency limit, hidden files, notifications, max editable file size) |
+| `notifications:show` | Display desktop notifications when transfer queues finish or when requesting a status summary |
+
+## Development & Verification
 
 ```bash
 npm install
 npm run typecheck
 npm run test
 npm run build
+npm run release:check
 ```
 
-构建完成后，清洁插件产物位于 `./plugin` 目录（无 `node_modules` 符号链接），可直接用于 Orca 本地插件加载与校验：
+Prebuilt bundles (`dist/worker.mjs` and `panel/*`) are committed in the repository root so Orca can install directly from Git tags without running a build step. A clean, zero-`node_modules` staging folder is also generated at `./plugin` for local development:
 
 ```bash
-orca plugin validate ./plugin --json
+# Load locally in development mode (pair with `npm run watch` for live reloads)
 orca plugin dev load ./plugin
+
+# Verify the committed Git HEAD produces a valid marketplace release entry
+orca plugin release-entry .
 ```
+
+## License
+
+[MIT](./LICENSE)
