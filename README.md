@@ -2,13 +2,14 @@
 
 # Orca SFTP
 
-A lightweight, secure, native Simplified Chinese SFTP file manager plugin for [Orca IDE](https://onorca.dev) (`>= 1.4.248`).
+A lightweight, secure, bilingual (English / Simplified Chinese) SFTP file manager plugin for [Orca IDE](https://onorca.dev) (`>= 1.4.248`).
 
 ![Orca SFTP dual-pane workspace](assets/cover.png)
 
 ## Features
 
-- **Full-Width Main Editor Experience**: Opens directly as a full-width editor tab without cluttering the right sidebar. Launch it by clicking **`SFTP`** in the Orca status bar, running **`Orca SFTP: 在主面板打开`**, or opening any `.orcasftp` file. Uses a resizable split view (Local | Remote) at `>= 640px` and automatically adapts to compact tabs below `640px`.
+- **Bilingual UI (English / Simplified Chinese)**: Automatically follows Orca's UI locale (`language: "auto"`), with a one-click **`EN / 中文`** toggle in the top toolbar and explicit override in plugin settings.
+- **Full-Width Main Editor Experience**: Opens directly as a full-width editor tab without cluttering the right sidebar. Launch it by clicking **`SFTP`** in the Orca status bar, running **`Orca SFTP: Open Main Panel`**, or opening any `.orcasftp` file. Uses a resizable split view (Local | Remote) at `>= 640px` and automatically adapts to compact tabs below `640px`.
 - **Automatic Host Discovery & Encrypted Credentials**: Merges Orca SSH hosts, `~/.ssh/config` (including `Include` directives and single-hop `ProxyJump`), and manually saved connections. Passwords and key passphrases are stored exclusively in Orca's encrypted secret store (`secrets:own`) and never written in plaintext.
 - **Host-Key Verification & Field Swap Mode**: Verifies remote host fingerprints against `known_hosts` (plain, `[host]:port`, and hashed `|1|` entries) before sending any credentials, with one-click fingerprint replacement when a device is replaced. Includes an opt-in per-connection *"Ignore host key mismatch"* toggle for field engineers rotating multiple devices on the same IP without polluting `known_hosts`.
 - **Controllable Transfer Queue & Conflict Guards**: Concurrent uploads and downloads (1–6 workers), pause/resume/cancel, `.orca-sftp.part` resumable writes with streaming integrity verification, conflict handling (`.bak` backup + overwrite, overwrite, auto-rename, or skip), strict path-traversal blocking on downloads, and a compact single-row bottom progress bar.
@@ -18,7 +19,7 @@ A lightweight, secure, native Simplified Chinese SFTP file manager plugin for [O
 
 ### From Orca Community Plugins or GitHub
 
-1. In Orca, open **Settings → Plugins → Community**, search for `SFTP 文件管理` (`wsiscool.sftp-manager`), and install it; or
+1. In Orca, open **Settings → Plugins → Community**, search for `Orca SFTP` (`wsiscool.sftp-manager`), and install it; or
 2. Install via the Orca CLI:
 
 ```bash
@@ -29,7 +30,7 @@ orca plugin install wsiscool/orca-sftp
 ### How to Open
 
 - Click **`SFTP`** in the bottom Orca status bar;
-- Run **`Orca SFTP: 在主面板打开`** from the command palette;
+- Run **`Orca SFTP: Open Main Panel`** from the command palette;
 - Create or open any `*.orcasftp` file in your workspace.
 
 ## Permissions

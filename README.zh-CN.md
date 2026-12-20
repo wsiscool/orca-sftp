@@ -2,13 +2,14 @@
 
 # Orca SFTP
 
-原生简体中文 Orca IDE SFTP 文件管理插件，轻量、安全、开箱即用。
+轻量、安全、开箱即用的 Orca IDE SFTP 文件管理插件，内置 **简体中文 / English** 双语界面。
 
-![Orca SFTP 双栏主界面](assets/cover.png)
+![Orca SFTP 双栏主界面](assets/screenshot-zh.png)
 
 ## 核心特性
 
-- **纯主面板双栏体验**：不占用右侧边栏，点击 Orca 底部状态栏 `SFTP`、执行命令 `Orca SFTP: 在主面板打开` 或新建 `.orcasftp` 文件即可在主编辑区全宽打开；宽屏（`>= 640px`）默认左右分栏，窗口较窄（`< 640px`）自动切换标签页（本地 / 远程 / 传输）。
+- **中英文双语界面**：默认自动跟随 Orca 宿主语言（`language: "auto"`），支持点击顶部工具栏 **`EN / 中文`** 按钮即时切换，也可在插件设置中固定语言。
+- **纯主面板双栏体验**：不占用右侧边栏，点击 Orca 底部状态栏 `SFTP`、执行命令 `Orca SFTP: Open Main Panel` 或新建 `.orcasftp` 文件即可在主编辑区全宽打开；宽屏（`>= 640px`）默认左右分栏，窗口较窄（`< 640px`）自动切换标签页（本地 / 远程 / 传输）。
 - **主机自动发现与连接管理**：自动合并 Orca SSH Hosts、`~/.ssh/config`（含 `Include`）与手动保存连接；密码与私钥口令仅存入系统加密凭据库（`secrets:own`），绝不落明文。
 - **安全指纹校验 + 现场同 IP 换机模式**：默认在发送任何凭据前先校验 `known_hosts`，指纹变更支持一键替换重连；针对现场同 IP 多台设备频繁切换，提供单连接级“忽略主机指纹变更”开关。
 - **可控传输队列与冲突保护**：并发上传/下载、暂停/恢复/取消、`.orca-sftp.part` 断点续传与流式完整性校验、覆盖前支持 `.bak` 备份/重命名/跳过、下载路径穿越防护，分栏底部单行紧凑进度条。
@@ -18,7 +19,7 @@
 
 ### 从 Orca 插件市场或 GitHub 安装
 
-1. 在 Orca 中打开 **Settings → Plugins → Community**，搜索 `SFTP 文件管理`（`wsiscool.sftp-manager`）并安装；
+1. 在 Orca 中打开 **Settings → Plugins → Community**，搜索 `Orca SFTP`（`wsiscool.sftp-manager`）并安装；
 2. 或直接通过 Orca CLI 安装：
 
 ```bash
@@ -29,7 +30,7 @@ orca plugin install wsiscool/orca-sftp
 ### 打开方式
 
 - 点击 Orca 底部状态栏的 **`SFTP`** 图标；
-- 在命令面板执行 **`Orca SFTP: 在主面板打开`**；
+- 在命令面板执行 **`Orca SFTP: Open Main Panel`**；
 - 在任意工作区新建或打开 `*.orcasftp` 文件。
 
 ## 权限说明

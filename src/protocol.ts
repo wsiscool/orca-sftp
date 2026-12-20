@@ -5,10 +5,12 @@ import type {
   HostKeyPrompt,
   HostProfile,
   HostStatusSnapshot,
+  LanguageSetting,
   LineEnding,
   ListDirResult,
   PersistedSessionState,
   PluginUserSettings,
+  ResolvedLocale,
   SaveHostInput,
   Side,
   TransferConflict,
@@ -22,7 +24,9 @@ export {}
 declare module 'orca' {
   interface PluginRequests {
     'app.bootstrap': {
+      input?: { locale?: string }
       output: {
+        locale: ResolvedLocale
         localHome: string
         settings: PluginUserSettings
         hosts: HostProfile[]
@@ -32,6 +36,10 @@ declare module 'orca' {
         workspaceHint: WorkspaceHint | null
         session: PersistedSessionState
       }
+    }
+    'settings.setLanguage': {
+      input: { language: LanguageSetting; hostLocale?: string }
+      output: { settings: PluginUserSettings; locale: ResolvedLocale }
     }
     'session.save': {
       input: Partial<PersistedSessionState>

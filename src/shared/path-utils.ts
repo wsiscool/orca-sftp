@@ -78,7 +78,7 @@ export function resolveSafeLocalTarget(targetDir: string, relativeParts: string[
     assertSafeEntryName(seg)
     if (process.platform === 'win32') {
       if (WINDOWS_ILLEGAL_CHARS.test(seg) || seg.endsWith('.') || seg.endsWith(' ') || WINDOWS_RESERVED_NAMES.test(seg)) {
-        throw new Error(`文件名包含 Windows 不支持的字符或保留设备名：${seg}`)
+        throw new Error(MSG.errors.invalidWindowsName(seg))
       }
     }
   }

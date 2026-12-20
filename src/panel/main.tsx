@@ -16,6 +16,7 @@ import {
   type LineEnding,
   type PersistedSessionState,
   type PluginUserSettings,
+  type ResolvedLocale,
   type SaveHostInput,
   type Side,
   type TailChunkEvent,
@@ -25,7 +26,8 @@ import {
   type TransferSnapshot,
   type WorkspaceHint
 } from '../shared/types.ts'
-import { MSG } from '../shared/messages.ts'
+import { getMessages, resolveLocale, setCurrentLocale } from '../shared/messages.ts'
+import { LocaleContext } from './i18n.tsx'
 import { FilePane } from './components/FilePane.tsx'
 import { HostManagerModal } from './components/HostManagerModal.tsx'
 import { HostKeyModal } from './components/HostKeyModal.tsx'
@@ -120,9 +122,23 @@ function getErrorMessage(err: unknown): string {
   return String(err)
 }
 
+function getHostLocaleHint(): string {
+  return orca.locale || (typeof navigator !== 'undefined' ? navigator.language : '') || 'en'
+}
+
 function App() {
   const shellRef = useRef<HTMLDivElement>(null)
   const splitViewRef = useRef<HTMLDivElement>(null)
+
+  const [locale, setLocale] = useState<ResolvedLocale>(() => {
+    const initial = resolveLocale(DEFAULT_SETTINGS.language, getHostLocaleHint())
+    setCurrentLocale(initial)
+    return initial
+  })
+  const localeRef = useRef<ResolvedLocale>(locale)
+  localeRef.current = locale
+  setCurrentLocale(locale)
+  const msg = getMessages(locale)
 
   const [bootstrapped, setBootstrapped] = useState(false)
   const [containerWidth, setContainerWidth] = useState<number>(() => window.innerWidth || 800)
@@ -340,15 +356,24 @@ function App() {
     return () => observer.disconnect()
   }, [])
 
+  useEffect(() => {
+    document.documentElement.lang = locale
+  }, [locale])
+
   // 启动 bootstrap 恢复会话与目录
   useEffect(() => {
     let cancelled = false
     const bootstrap = async () => {
       try {
-        const data = await requestWorker('app.bootstrap')
+        const data = await requestWorker('app.bootstrap', { locale: getHostLocaleHint() })
         if (cancelled) return
 
         void orca.document?.get?.().catch(() => undefined)
+
+        const resolved = data.locale ?? resolveLocale(data.settings.language, getHostLocaleHint())
+        setCurrentLocale(resolved)
+        localeRef.current = resolved
+        setLocale(resolved)
 
         setLocalHome(data.localHome)
         setSettings(data.settings)
@@ -390,7 +415,7 @@ function App() {
         }
       } catch (err) {
         if (!cancelled) {
-          pushToast(`初始化失败：${getErrorMessage(err)}`, 'error')
+          pushToast(getMessages(localeRef.current).toasts.bootstrapFailed(getErrorMessage(err)), 'error')
           setBootstrapped(true)
         }
       }
@@ -447,6 +472,10 @@ function App() {
         if (nextSettings && typeof nextSettings === 'object') {
           setSettings(nextSettings)
           setShowHidden(Boolean(nextSettings.showHiddenFiles))
+          const nextLocale = resolveLocale(nextSettings.language, getHostLocaleHint())
+          setCurrentLocale(nextLocale)
+          localeRef.current = nextLocale
+          setLocale(nextLocale)
           if (!hasExplicitLayoutRef.current) {
             setLayoutPref(nextSettings.defaultLayout)
           }
@@ -550,25 +579,26 @@ function App() {
         const targetHost = hosts.find((h) => h.id === hostId)
         const targetPath = remotePathsByHost[hostId] || targetHost?.defaultRemotePath || res.homePath
         await loadRemoteDir(hostId, targetPath, true)
-        pushToast(`已连接到 ${res.hostState.hostName}`, 'success')
+        pushToast(getMessages(localeRef.current).toasts.connectedTo(res.hostState.hostName), 'success')
       } catch (err) {
         const message = getErrorMessage(err)
         const isAuthFailure =
           message.includes('All configured authentication methods failed') ||
           message.includes('认证失败') ||
           message.toLowerCase().includes('authentication')
+        const isServerOnlyHint = message.includes('服务器仅允许') || message.includes('server only allows')
         const targetHost = hosts.find((h) => h.id === hostId)
         if (isAuthFailure && targetHost) {
           setPasswordPrompt({
             hostId,
             hostName: targetHost.name,
             targetLabel: `${targetHost.username}@${targetHost.hostname}:${targetHost.port}`,
-            errorHint: auth?.password ? message : message.includes('服务器仅允许') ? message : undefined
+            errorHint: auth?.password ? message : isServerOnlyHint ? message : undefined
           })
           return
         }
         setRemoteError(message)
-        pushToast(`连接失败：${message}`, 'error')
+        pushToast(getMessages(localeRef.current).toasts.connectFailed(message), 'error')
       } finally {
         setHostActionBusy(false)
       }
@@ -600,13 +630,14 @@ function App() {
         const targetHost = hosts.find((h) => h.id === hostId)
         const targetPath = remotePathsByHost[hostId] || targetHost?.defaultRemotePath || res.homePath
         await loadRemoteDir(hostId, targetPath, true)
-        pushToast(`已信任并连接到 ${res.hostState.hostName}`, 'success')
+        pushToast(getMessages(localeRef.current).toasts.trustedAndConnected(res.hostState.hostName), 'success')
       } catch (err) {
         const message = getErrorMessage(err)
         const isAuthFailure =
           message.includes('All configured authentication methods failed') ||
           message.includes('认证失败') ||
           message.toLowerCase().includes('authentication')
+        const isServerOnlyHint = message.includes('服务器仅允许') || message.includes('server only allows')
         const hostId = hostKeyPrompt.hostId
         const targetHost = hosts.find((h) => h.id === hostId)
         if (isAuthFailure && targetHost) {
@@ -615,11 +646,11 @@ function App() {
             hostId,
             hostName: targetHost.name,
             targetLabel: `${targetHost.username}@${targetHost.hostname}:${targetHost.port}`,
-            errorHint: message.includes('服务器仅允许') ? message : undefined
+            errorHint: isServerOnlyHint ? message : undefined
           })
           return
         }
-        pushToast(`指纹确认连接失败：${message}`, 'error')
+        pushToast(getMessages(localeRef.current).toasts.hostKeyConnectFailed(message), 'error')
       } finally {
         setHostKeyBusy(false)
       }
@@ -640,9 +671,9 @@ function App() {
           setRemoteNotice(null)
           setRemoteError(null)
         }
-        pushToast('已断开远程连接', 'info')
+        pushToast(getMessages(localeRef.current).toasts.disconnected, 'info')
       } catch (err) {
-        pushToast(`断开失败：${getErrorMessage(err)}`, 'error')
+        pushToast(getMessages(localeRef.current).toasts.disconnectFailed(getErrorMessage(err)), 'error')
       } finally {
         setHostActionBusy(false)
       }
@@ -680,9 +711,9 @@ function App() {
       const res = await requestWorker('hosts.list', { refresh: true })
       setHosts(res.hosts)
       setHostStates(res.hostStates)
-      pushToast('已刷新主机列表', 'success')
+      pushToast(getMessages(localeRef.current).toasts.hostsRefreshed, 'success')
     } catch (err) {
-      pushToast(`刷新主机失败：${getErrorMessage(err)}`, 'error')
+      pushToast(getMessages(localeRef.current).toasts.hostsRefreshFailed(getErrorMessage(err)), 'error')
     } finally {
       setHostActionBusy(false)
     }
@@ -695,7 +726,7 @@ function App() {
     if (!selectedHostId || hostStates[selectedHostId]?.state !== 'connected') {
       handleSelectHostChange(res.host.id)
     }
-    pushToast(`已保存主机「${res.host.name}」`, 'success')
+    pushToast(getMessages(localeRef.current).toasts.hostSaved(res.host.name), 'success')
   }
 
   const handleDeleteHost = async (hostId: string) => {
@@ -705,7 +736,7 @@ function App() {
       const next = res.hosts[0]?.id ?? ''
       handleSelectHostChange(next)
     }
-    pushToast('已删除主机配置', 'info')
+    pushToast(getMessages(localeRef.current).toasts.hostDeleted, 'info')
   }
 
   // 书签操作
@@ -719,9 +750,9 @@ function App() {
         path: targetPath
       })
       setBookmarks(res.bookmarks)
-      pushToast(`已收藏目录：${defaultBookmarkLabel(targetPath)}`, 'success')
+      pushToast(getMessages(localeRef.current).toasts.bookmarkAdded(defaultBookmarkLabel(targetPath)), 'success')
     } catch (err) {
-      pushToast(`收藏失败：${getErrorMessage(err)}`, 'error')
+      pushToast(getMessages(localeRef.current).toasts.bookmarkAddFailed(getErrorMessage(err)), 'error')
     }
   }
 
@@ -730,21 +761,22 @@ function App() {
       const res = await requestWorker('bookmarks.remove', { id })
       setBookmarks(res.bookmarks)
     } catch (err) {
-      pushToast(`删除书签失败：${getErrorMessage(err)}`, 'error')
+      pushToast(getMessages(localeRef.current).toasts.bookmarkRemoveFailed(getErrorMessage(err)), 'error')
     }
   }
 
   // 发起传输（含冲突检测）
   const handleStartTransfer = async (side: Side, entries: FileEntry[]) => {
+    const curMsg = getMessages(localeRef.current)
     if (entries.length === 0) return
     if (!selectedHostId || !isRemoteConnected || !selectedHost) {
-      pushToast(MSG.errors.hostNotConnected, 'warning')
+      pushToast(curMsg.errors.hostNotConnected, 'warning')
       return
     }
     const direction: TransferDirection = side === 'local' ? 'upload' : 'download'
     const targetDir = direction === 'upload' ? remotePath : localPath
     if (!targetDir) {
-      pushToast('目标目录尚未就绪', 'warning')
+      pushToast(curMsg.toasts.targetDirNotReady, 'warning')
       return
     }
     const sourcePaths = entries.map((e) => e.path)
@@ -774,9 +806,9 @@ function App() {
         targetDir
       })
       applyTransferSnapshot(res.snapshot, false)
-      pushToast(`已加入${direction === 'upload' ? '上传' : '下载'}队列（${entries.length} 项）`, 'success')
+      pushToast(getMessages(localeRef.current).toasts.enqueuedTransfer(direction, entries.length), 'success')
     } catch (err) {
-      pushToast(`创建传输任务失败：${getErrorMessage(err)}`, 'error')
+      pushToast(getMessages(localeRef.current).toasts.enqueueTransferFailed(getErrorMessage(err)), 'error')
     }
   }
 
@@ -793,9 +825,9 @@ function App() {
       })
       applyTransferSnapshot(res.snapshot, false)
       setPendingConflict(null)
-      pushToast('已提交传输队列', 'success')
+      pushToast(getMessages(localeRef.current).toasts.transferSubmitted, 'success')
     } catch (err) {
-      pushToast(`提交传输失败：${getErrorMessage(err)}`, 'error')
+      pushToast(getMessages(localeRef.current).toasts.transferSubmitFailed(getErrorMessage(err)), 'error')
     } finally {
       setConflictBusy(false)
     }
@@ -807,7 +839,7 @@ function App() {
       const res = await requestWorker('transfer.action', { action, id })
       applyTransferSnapshot(res.snapshot, false)
     } catch (err) {
-      pushToast(`队列操作失败：${getErrorMessage(err)}`, 'error')
+      pushToast(getMessages(localeRef.current).toasts.queueActionFailed(getErrorMessage(err)), 'error')
     }
   }
 
@@ -835,7 +867,7 @@ function App() {
           parentPath: promptAction.parentPath,
           name: value
         })
-        pushToast(`已新建文件夹「${value}」`, 'success')
+        pushToast(getMessages(localeRef.current).toasts.folderCreated(value), 'success')
       } else if (promptAction.kind === 'createFile') {
         await requestWorker('fs.createFile', {
           side: promptAction.side,
@@ -843,7 +875,7 @@ function App() {
           parentPath: promptAction.parentPath,
           name: value
         })
-        pushToast(`已新建文件「${value}」`, 'success')
+        pushToast(getMessages(localeRef.current).toasts.fileCreated(value), 'success')
       } else if (promptAction.kind === 'rename') {
         await requestWorker('fs.rename', {
           side: promptAction.side,
@@ -851,7 +883,7 @@ function App() {
           oldPath: promptAction.entry.path,
           newName: value
         })
-        pushToast(`已重命名为「${value}」`, 'success')
+        pushToast(getMessages(localeRef.current).toasts.renamedTo(value), 'success')
       }
       const side = promptAction.side
       setPromptAction(null)
@@ -884,14 +916,14 @@ function App() {
         setDeleteAction(null)
         setDeleteError(null)
       }
-      pushToast(`已删除 ${res.deletedCount} 个项目`, 'info')
+      pushToast(getMessages(localeRef.current).toasts.deletedItems(res.deletedCount), 'info')
       refreshSide(actionSnapshot.side)
     } catch (err) {
-      const msg = getErrorMessage(err)
+      const errMsg = getErrorMessage(err)
       if (deleteReqIdRef.current === reqId) {
-        setDeleteError(msg)
+        setDeleteError(errMsg)
       }
-      pushToast(`删除失败：${msg}`, 'error')
+      pushToast(getMessages(localeRef.current).toasts.deleteFailed(errMsg), 'error')
     } finally {
       if (deleteReqIdRef.current === reqId) {
         setDeleteBusy(false)
@@ -909,10 +941,10 @@ function App() {
         mode
       })
       setChmodEntry(null)
-      pushToast(`已将权限更新为 ${mode}`, 'success')
+      pushToast(getMessages(localeRef.current).toasts.chmodUpdated(mode), 'success')
       refreshSide('remote')
     } catch (err) {
-      pushToast(`修改权限失败：${getErrorMessage(err)}`, 'error')
+      pushToast(getMessages(localeRef.current).toasts.chmodFailed(getErrorMessage(err)), 'error')
     } finally {
       setModalBusy(false)
     }
@@ -937,7 +969,7 @@ function App() {
     lineEnding: LineEnding,
     options: { expectedHash?: string; force?: boolean; recreate?: boolean }
   ): Promise<{ contentHash: string }> => {
-    if (!editorFile) throw new Error('编辑器会话已关闭')
+    if (!editorFile) throw new Error(getMessages(localeRef.current).editor.sessionClosed)
     const res = await requestWorker('editor.save', {
       side: editorFile.side,
       hostId: editorFile.hostId,
@@ -953,7 +985,7 @@ function App() {
   }
 
   const handleReloadEditor = async (): Promise<EditorFilePayload> => {
-    if (!editorFile) throw new Error('编辑器会话已关闭')
+    if (!editorFile) throw new Error(getMessages(localeRef.current).editor.sessionClosed)
     const fresh = await requestWorker('editor.open', {
       side: editorFile.side,
       hostId: editorFile.hostId,
@@ -995,7 +1027,7 @@ function App() {
         running: true
       })
     } catch (err) {
-      pushToast(`启动日志追踪失败：${getErrorMessage(err)}`, 'error')
+      pushToast(getMessages(localeRef.current).toasts.tailStartFailed(getErrorMessage(err)), 'error')
     }
   }
 
@@ -1026,12 +1058,31 @@ function App() {
     try {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
         await navigator.clipboard.writeText(targetPath)
-        pushToast('已复制路径到剪贴板', 'success')
+        pushToast(getMessages(localeRef.current).toasts.pathCopied, 'success')
       } else {
         pushToast(targetPath, 'info')
       }
     } catch {
-      pushToast(`路径：${targetPath}`, 'info')
+      pushToast(getMessages(localeRef.current).toasts.pathFallback(targetPath), 'info')
+    }
+  }
+
+  const handleToggleLanguage = async () => {
+    const nextLocale: ResolvedLocale = locale === 'zh-CN' ? 'en' : 'zh-CN'
+    setCurrentLocale(nextLocale)
+    localeRef.current = nextLocale
+    setLocale(nextLocale)
+    try {
+      const res = await requestWorker('settings.setLanguage', {
+        language: nextLocale,
+        hostLocale: getHostLocaleHint()
+      })
+      setSettings(res.settings)
+      setCurrentLocale(res.locale)
+      localeRef.current = res.locale
+      setLocale(res.locale)
+    } catch (err) {
+      pushToast(getMessages(localeRef.current).toasts.languageSwitchFailed(getErrorMessage(err)), 'error')
     }
   }
 
@@ -1072,7 +1123,7 @@ function App() {
   const localPaneEl = (
     <FilePane
       side="local"
-      title={MSG.host.localLabel}
+      title={msg.host.localLabel}
       path={localPath}
       entries={localEntries}
       loading={localLoading}
@@ -1110,17 +1161,17 @@ function App() {
   const remotePaneEl = (
     <FilePane
       side="remote"
-      title={selectedHost ? selectedHost.name : MSG.tabs.remote}
+      title={selectedHost ? selectedHost.name : msg.tabs.remote}
       path={remotePath}
       entries={remoteEntries}
       loading={remoteLoading}
       disabled={!isRemoteConnected}
       disabledHint={
         isRemoteConnecting
-          ? MSG.host.connecting
+          ? msg.host.connecting
           : selectedHost
-            ? `尚未连接到「${selectedHost.name}」，请点击上方「${MSG.host.connect}」`
-            : MSG.browser.notConnectedHint
+            ? msg.browser.hostNotConnectedBanner(selectedHost.name)
+            : msg.browser.notConnectedHint
       }
       notice={remoteNotice}
       error={remoteError}
@@ -1157,336 +1208,348 @@ function App() {
   const connState = selectedHostState?.state ?? 'disconnected'
   const connStatusLabel =
     connState === 'connected'
-      ? MSG.host.connected
+      ? msg.host.connected
       : connState === 'connecting'
-        ? MSG.host.connecting
-        : MSG.host.disconnected
+        ? msg.host.connecting
+        : msg.host.disconnected
+  const nextToggleLocale: ResolvedLocale = locale === 'zh-CN' ? 'en' : 'zh-CN'
 
   return (
-    <div class="app-shell" ref={shellRef}>
-      {/* 顶部工具栏 */}
-      <header class="top-toolbar">
-        <div class="toolbar-group">
-          <select
-            class="select host-select"
-            value={selectedHostId ?? ''}
-            onChange={(e) => handleSelectHostChange(e.currentTarget.value)}
-            title={MSG.host.selectHost}
-          >
-            <option value="">{MSG.host.selectHost}</option>
-            {groupedHosts.orca.length > 0 && (
-              <optgroup label={MSG.host.sourceOrca}>
-                {groupedHosts.orca.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {hostStates[h.id]?.state === 'connected' ? '● ' : ''}
-                    {h.name} ({h.hostname})
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {groupedHosts['ssh-config'].length > 0 && (
-              <optgroup label={MSG.host.sourceSshConfig}>
-                {groupedHosts['ssh-config'].map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {hostStates[h.id]?.state === 'connected' ? '● ' : ''}
-                    {h.name} ({h.hostname})
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {groupedHosts.manual.length > 0 && (
-              <optgroup label={MSG.host.sourceManual}>
-                {groupedHosts.manual.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {hostStates[h.id]?.state === 'connected' ? '● ' : ''}
-                    {h.name} ({h.hostname})
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
+    <LocaleContext.Provider value={locale}>
+      <div class="app-shell" ref={shellRef}>
+        {/* 顶部工具栏 */}
+        <header class="top-toolbar">
+          <div class="toolbar-group">
+            <select
+              class="select host-select"
+              value={selectedHostId ?? ''}
+              onChange={(e) => handleSelectHostChange(e.currentTarget.value)}
+              title={msg.host.selectHost}
+            >
+              <option value="">{msg.host.selectHost}</option>
+              {groupedHosts.orca.length > 0 && (
+                <optgroup label={msg.host.sourceOrca}>
+                  {groupedHosts.orca.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {hostStates[h.id]?.state === 'connected' ? '● ' : ''}
+                      {h.name} ({h.hostname})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {groupedHosts['ssh-config'].length > 0 && (
+                <optgroup label={msg.host.sourceSshConfig}>
+                  {groupedHosts['ssh-config'].map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {hostStates[h.id]?.state === 'connected' ? '● ' : ''}
+                      {h.name} ({h.hostname})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {groupedHosts.manual.length > 0 && (
+                <optgroup label={msg.host.sourceManual}>
+                  {groupedHosts.manual.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {hostStates[h.id]?.state === 'connected' ? '● ' : ''}
+                      {h.name} ({h.hostname})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
 
-          {isRemoteConnected ? (
+            {isRemoteConnected ? (
+              <button
+                type="button"
+                class="btn"
+                disabled={hostActionBusy || !selectedHostId}
+                onClick={() => selectedHostId && void handleDisconnect(selectedHostId)}
+              >
+                {msg.host.disconnect}
+              </button>
+            ) : (
+              <button
+                type="button"
+                class="btn btn-primary"
+                disabled={hostActionBusy || !selectedHostId || isRemoteConnecting}
+                onClick={() => selectedHostId && void handleConnect(selectedHostId)}
+              >
+                {isRemoteConnecting ? msg.host.connecting : msg.host.connect}
+              </button>
+            )}
+
+            <span class="status-pill" title={selectedHostState?.error || connStatusLabel}>
+              <span class={`status-dot ${connState}`} />
+              {connStatusLabel}
+            </span>
+
+            {activeSkipFingerprint && (
+              <span
+                class="badge-warning-strong"
+                title={msg.host.ignoreHostKeyHint}
+              >
+                ⚠ {msg.host.skippedFingerprintBadge}
+              </span>
+            )}
+          </div>
+
+          <div class="toolbar-spacer" />
+
+          <div class="toolbar-group">
+            <button type="button" class="btn" onClick={() => setHostManagerOpen(true)}>
+              {msg.host.manageHosts}
+            </button>
+
+            <button
+              type="button"
+              class={`btn ${effectiveLayout === 'split' ? 'btn-active' : ''}`}
+              disabled={isNarrow}
+              title={
+                isNarrow
+                  ? msg.layout.narrowAutoTabs(NARROW_BREAKPOINT)
+                  : layoutPref === 'split'
+                    ? msg.layout.switchToTabs
+                    : msg.layout.switchToSplit
+              }
+              onClick={() => {
+                hasExplicitLayoutRef.current = true
+                setLayoutPref((prev) => (prev === 'split' ? 'tabs' : 'split'))
+              }}
+            >
+              {effectiveLayout === 'split' ? msg.layout.split : msg.layout.tabs}
+            </button>
+
             <button
               type="button"
               class="btn"
-              disabled={hostActionBusy || !selectedHostId}
-              onClick={() => selectedHostId && void handleDisconnect(selectedHostId)}
+              title={msg.language.switchTooltip(nextToggleLocale)}
+              onClick={() => void handleToggleLanguage()}
             >
-              {MSG.host.disconnect}
+              {msg.language.shortLabel}
             </button>
-          ) : (
+          </div>
+        </header>
+
+        {/* 标签页视图导航栏 */}
+        {effectiveLayout === 'tabs' && (
+          <nav class="tab-bar">
             <button
               type="button"
-              class="btn btn-primary"
-              disabled={hostActionBusy || !selectedHostId || isRemoteConnecting}
-              onClick={() => selectedHostId && void handleConnect(selectedHostId)}
+              class={`tab-btn ${activeTab === 'local' ? 'active' : ''}`}
+              onClick={() => setActiveTab('local')}
             >
-              {isRemoteConnecting ? MSG.host.connecting : MSG.host.connect}
+              {msg.tabs.local}
             </button>
-          )}
-
-          <span class="status-pill" title={selectedHostState?.error || connStatusLabel}>
-            <span class={`status-dot ${connState}`} />
-            {connStatusLabel}
-          </span>
-
-          {activeSkipFingerprint && (
-            <span
-              class="badge-warning-strong"
-              title={MSG.host.ignoreHostKeyHint}
+            <button
+              type="button"
+              class={`tab-btn ${activeTab === 'remote' ? 'active' : ''}`}
+              onClick={() => setActiveTab('remote')}
             >
-              ⚠ {MSG.host.skippedFingerprintBadge}
-            </span>
-          )}
-        </div>
+              {msg.tabs.remote}
+            </button>
+            <button
+              type="button"
+              class={`tab-btn ${activeTab === 'transfers' ? 'active' : ''}`}
+              onClick={() => setActiveTab('transfers')}
+            >
+              {msg.tabs.transfers}
+              {activeTransferBadge > 0 && (
+                <span class={`tab-badge ${transfers.errorCount > 0 ? 'error' : ''}`}>
+                  {activeTransferBadge}
+                </span>
+              )}
+            </button>
+          </nav>
+        )}
 
-        <div class="toolbar-spacer" />
-
-        <div class="toolbar-group">
-          <button type="button" class="btn" onClick={() => setHostManagerOpen(true)}>
-            {MSG.host.manageHosts}
-          </button>
-
-          <button
-            type="button"
-            class={`btn ${effectiveLayout === 'split' ? 'btn-active' : ''}`}
-            disabled={isNarrow}
-            title={
-              isNarrow
-                ? `面板宽度小于 ${NARROW_BREAKPOINT}px，已自动切换为标签视图`
-                : layoutPref === 'split'
-                  ? `切换为${MSG.layout.tabs}`
-                  : `切换为${MSG.layout.split}`
-            }
-            onClick={() => {
-              hasExplicitLayoutRef.current = true
-              setLayoutPref((prev) => (prev === 'split' ? 'tabs' : 'split'))
-            }}
-          >
-            {effectiveLayout === 'split' ? MSG.layout.split : MSG.layout.tabs}
-          </button>
-        </div>
-      </header>
-
-      {/* 标签页视图导航栏 */}
-      {effectiveLayout === 'tabs' && (
-        <nav class="tab-bar">
-          <button
-            type="button"
-            class={`tab-btn ${activeTab === 'local' ? 'active' : ''}`}
-            onClick={() => setActiveTab('local')}
-          >
-            {MSG.tabs.local}
-          </button>
-          <button
-            type="button"
-            class={`tab-btn ${activeTab === 'remote' ? 'active' : ''}`}
-            onClick={() => setActiveTab('remote')}
-          >
-            {MSG.tabs.remote}
-          </button>
-          <button
-            type="button"
-            class={`tab-btn ${activeTab === 'transfers' ? 'active' : ''}`}
-            onClick={() => setActiveTab('transfers')}
-          >
-            {MSG.tabs.transfers}
-            {activeTransferBadge > 0 && (
-              <span class={`tab-badge ${transfers.errorCount > 0 ? 'error' : ''}`}>
-                {activeTransferBadge}
-              </span>
-            )}
-          </button>
-        </nav>
-      )}
-
-      {/* 主工作区 */}
-      <main class="workspace-area">
-        {effectiveLayout === 'split' ? (
-          <>
-            <div class="split-view" ref={splitViewRef}>
-              <div class="split-pane-wrap" style={{ flex: `0 0 ${splitRatio * 100}%` }}>
-                {localPaneEl}
+        {/* 主工作区 */}
+        <main class="workspace-area">
+          {effectiveLayout === 'split' ? (
+            <>
+              <div class="split-view" ref={splitViewRef}>
+                <div class="split-pane-wrap" style={{ flex: `0 0 ${splitRatio * 100}%` }}>
+                  {localPaneEl}
+                </div>
+                <div
+                  class={`split-resizer ${draggingSplit ? 'dragging' : ''}`}
+                  onMouseDown={handleStartSplitDrag}
+                  title={msg.layout.dragResizeTooltip}
+                />
+                <div class="split-pane-wrap" style={{ flex: '1 1 0%' }}>
+                  {remotePaneEl}
+                </div>
               </div>
-              <div
-                class={`split-resizer ${draggingSplit ? 'dragging' : ''}`}
-                onMouseDown={handleStartSplitDrag}
-                title="拖拽调整左右分栏宽度"
-              />
-              <div class="split-pane-wrap" style={{ flex: '1 1 0%' }}>
-                {remotePaneEl}
-              </div>
-            </div>
 
-            <TransferStrip
-              snapshot={transfers}
-              expanded={transferDrawerExpanded}
-              onToggle={() => setTransferDrawerExpanded((v) => !v)}
-              onAction={(action, id) => void handleTransferAction(action, id)}
-            />
-          </>
-        ) : (
-          <div class="tab-view">
-            {activeTab === 'local' && localPaneEl}
-            {activeTab === 'remote' && remotePaneEl}
-            {activeTab === 'transfers' && (
-              <TransferPanel
+              <TransferStrip
                 snapshot={transfers}
+                expanded={transferDrawerExpanded}
+                onToggle={() => setTransferDrawerExpanded((v) => !v)}
                 onAction={(action, id) => void handleTransferAction(action, id)}
               />
-            )}
+            </>
+          ) : (
+            <div class="tab-view">
+              {activeTab === 'local' && localPaneEl}
+              {activeTab === 'remote' && remotePaneEl}
+              {activeTab === 'transfers' && (
+                <TransferPanel
+                  snapshot={transfers}
+                  onAction={(action, id) => void handleTransferAction(action, id)}
+                />
+              )}
+            </div>
+          )}
+        </main>
+
+        {/* 弹窗：主机管理 */}
+        {hostManagerOpen && (
+          <HostManagerModal
+            hosts={hosts}
+            hostStates={hostStates}
+            activeHostId={selectedHostId}
+            busy={hostActionBusy}
+            onSave={handleSaveHost}
+            onDelete={handleDeleteHost}
+            onConnect={(hostId) => void handleConnect(hostId)}
+            onDisconnect={(hostId) => void handleDisconnect(hostId)}
+            onRefresh={() => void handleRefreshHosts()}
+            onClose={() => setHostManagerOpen(false)}
+          />
+        )}
+
+        {/* 弹窗：主机指纹确认 */}
+        {hostKeyPrompt && (
+          <HostKeyModal
+            prompt={hostKeyPrompt}
+            busy={hostKeyBusy}
+            onConfirm={(mode) => void handleConfirmHostKey(mode)}
+            onCancel={() => setHostKeyPrompt(null)}
+          />
+        )}
+
+        {/* 弹窗：SSH 密码验证 */}
+        {passwordPrompt && (
+          <PasswordPromptModal
+            hostName={passwordPrompt.hostName}
+            targetLabel={passwordPrompt.targetLabel}
+            errorHint={passwordPrompt.errorHint}
+            busy={hostActionBusy}
+            onConfirm={(password, remember) =>
+              void handleConnect(passwordPrompt.hostId, { password, rememberPassword: remember })
+            }
+            onCancel={() => setPasswordPrompt(null)}
+          />
+        )}
+
+        {/* 弹窗：传输文件冲突 */}
+        {pendingConflict && (
+          <ConflictModal
+            direction={pendingConflict.direction}
+            hostName={pendingConflict.hostName}
+            conflicts={pendingConflict.conflicts}
+            busy={conflictBusy}
+            onResolve={(resolution) => void handleResolveConflict(resolution)}
+            onCancel={() => setPendingConflict(null)}
+          />
+        )}
+
+        {/* 弹窗：快速编辑器 */}
+        {editorFile && (
+          <QuickEditorModal
+            file={editorFile}
+            onSave={handleSaveEditor}
+            onReload={handleReloadEditor}
+            onClose={() => setEditorFile(null)}
+          />
+        )}
+
+        {/* 弹窗：实时日志追踪 */}
+        {tailModal && (
+          <LogTailModal
+            title={tailModal.title}
+            path={tailModal.path}
+            lines={tailModal.lines}
+            running={tailModal.running}
+            endedReason={tailModal.endedReason}
+            onClear={() => setTailModal((prev) => (prev ? { ...prev, lines: [] } : null))}
+            onStop={() => void handleStopTail()}
+            onClose={() => void handleCloseTail()}
+          />
+        )}
+
+        {/* 弹窗：新建文件夹 / 新建文件 / 重命名 */}
+        {promptAction && (
+          <PromptInputModal
+            title={
+              promptAction.kind === 'mkdir'
+                ? msg.browser.newFolder
+                : promptAction.kind === 'createFile'
+                  ? msg.browser.newFile
+                  : msg.browser.rename
+            }
+            label={
+              promptAction.kind === 'mkdir'
+                ? msg.browser.folderNameLabel
+                : promptAction.kind === 'createFile'
+                  ? msg.browser.fileNameLabel
+                  : msg.browser.newNameLabel
+            }
+            initialValue={promptAction.kind === 'rename' ? promptAction.entry.name : ''}
+            placeholder={promptAction.kind === 'mkdir' ? 'new-folder' : 'example.txt'}
+            busy={modalBusy}
+            onConfirm={(value) => void handlePromptConfirm(value)}
+            onCancel={() => setPromptAction(null)}
+          />
+        )}
+
+        {/* 弹窗：删除确认 */}
+        {deleteAction && (
+          <DeleteConfirmModal
+            sideLabel={deleteAction.side === 'local' ? msg.host.localLabel : selectedHost?.name ?? msg.tabs.remote}
+            entries={deleteAction.entries}
+            busy={deleteBusy}
+            error={deleteError}
+            onConfirm={() => void handleDeleteConfirm()}
+            onCancel={() => {
+              deleteReqIdRef.current += 1
+              setDeleteAction(null)
+              setDeleteError(null)
+              setDeleteBusy(false)
+            }}
+          />
+        )}
+
+        {/* 弹窗：修改权限 */}
+        {chmodEntry && (
+          <ChmodModal
+            entry={chmodEntry}
+            busy={modalBusy}
+            onConfirm={(mode) => void handleChmodConfirm(mode)}
+            onCancel={() => setChmodEntry(null)}
+          />
+        )}
+
+        {/* 轻量 Toast 通知栈 */}
+        {toasts.length > 0 && (
+          <div class="toast-stack" aria-live="polite">
+            {toasts.map((t) => (
+              <div key={t.id} class={`toast-item ${t.tone}`}>
+                <span>{t.text}</span>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-icon"
+                  style={{ width: '20px', height: '20px', fontSize: '11px' }}
+                  onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
           </div>
         )}
-      </main>
-
-      {/* 弹窗：主机管理 */}
-      {hostManagerOpen && (
-        <HostManagerModal
-          hosts={hosts}
-          hostStates={hostStates}
-          activeHostId={selectedHostId}
-          busy={hostActionBusy}
-          onSave={handleSaveHost}
-          onDelete={handleDeleteHost}
-          onConnect={(hostId) => void handleConnect(hostId)}
-          onDisconnect={(hostId) => void handleDisconnect(hostId)}
-          onRefresh={() => void handleRefreshHosts()}
-          onClose={() => setHostManagerOpen(false)}
-        />
-      )}
-
-      {/* 弹窗：主机指纹确认 */}
-      {hostKeyPrompt && (
-        <HostKeyModal
-          prompt={hostKeyPrompt}
-          busy={hostKeyBusy}
-          onConfirm={(mode) => void handleConfirmHostKey(mode)}
-          onCancel={() => setHostKeyPrompt(null)}
-        />
-      )}
-
-      {/* 弹窗：SSH 密码验证 */}
-      {passwordPrompt && (
-        <PasswordPromptModal
-          hostName={passwordPrompt.hostName}
-          targetLabel={passwordPrompt.targetLabel}
-          errorHint={passwordPrompt.errorHint}
-          busy={hostActionBusy}
-          onConfirm={(password, remember) =>
-            void handleConnect(passwordPrompt.hostId, { password, rememberPassword: remember })
-          }
-          onCancel={() => setPasswordPrompt(null)}
-        />
-      )}
-
-      {/* 弹窗：传输文件冲突 */}
-      {pendingConflict && (
-        <ConflictModal
-          direction={pendingConflict.direction}
-          hostName={pendingConflict.hostName}
-          conflicts={pendingConflict.conflicts}
-          busy={conflictBusy}
-          onResolve={(resolution) => void handleResolveConflict(resolution)}
-          onCancel={() => setPendingConflict(null)}
-        />
-      )}
-
-      {/* 弹窗：快速编辑器 */}
-      {editorFile && (
-        <QuickEditorModal
-          file={editorFile}
-          onSave={handleSaveEditor}
-          onReload={handleReloadEditor}
-          onClose={() => setEditorFile(null)}
-        />
-      )}
-
-      {/* 弹窗：实时日志追踪 */}
-      {tailModal && (
-        <LogTailModal
-          title={tailModal.title}
-          path={tailModal.path}
-          lines={tailModal.lines}
-          running={tailModal.running}
-          endedReason={tailModal.endedReason}
-          onClear={() => setTailModal((prev) => (prev ? { ...prev, lines: [] } : null))}
-          onStop={() => void handleStopTail()}
-          onClose={() => void handleCloseTail()}
-        />
-      )}
-
-      {/* 弹窗：新建文件夹 / 新建文件 / 重命名 */}
-      {promptAction && (
-        <PromptInputModal
-          title={
-            promptAction.kind === 'mkdir'
-              ? MSG.browser.newFolder
-              : promptAction.kind === 'createFile'
-                ? MSG.browser.newFile
-                : MSG.browser.rename
-          }
-          label={
-            promptAction.kind === 'mkdir'
-              ? '文件夹名称'
-              : promptAction.kind === 'createFile'
-                ? '文件名称'
-                : '新名称'
-          }
-          initialValue={promptAction.kind === 'rename' ? promptAction.entry.name : ''}
-          placeholder={promptAction.kind === 'mkdir' ? 'new-folder' : 'example.txt'}
-          busy={modalBusy}
-          onConfirm={(value) => void handlePromptConfirm(value)}
-          onCancel={() => setPromptAction(null)}
-        />
-      )}
-
-      {/* 弹窗：删除确认 */}
-      {deleteAction && (
-        <DeleteConfirmModal
-          sideLabel={deleteAction.side === 'local' ? MSG.host.localLabel : selectedHost?.name ?? MSG.tabs.remote}
-          entries={deleteAction.entries}
-          busy={deleteBusy}
-          error={deleteError}
-          onConfirm={() => void handleDeleteConfirm()}
-          onCancel={() => {
-            deleteReqIdRef.current += 1
-            setDeleteAction(null)
-            setDeleteError(null)
-            setDeleteBusy(false)
-          }}
-        />
-      )}
-
-      {/* 弹窗：修改权限 */}
-      {chmodEntry && (
-        <ChmodModal
-          entry={chmodEntry}
-          busy={modalBusy}
-          onConfirm={(mode) => void handleChmodConfirm(mode)}
-          onCancel={() => setChmodEntry(null)}
-        />
-      )}
-
-      {/* 轻量 Toast 通知栈 */}
-      {toasts.length > 0 && (
-        <div class="toast-stack" aria-live="polite">
-          {toasts.map((t) => (
-            <div key={t.id} class={`toast-item ${t.tone}`}>
-              <span>{t.text}</span>
-              <button
-                type="button"
-                class="btn btn-ghost btn-icon"
-                style={{ width: '20px', height: '20px', fontSize: '11px' }}
-                onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
-              >
-                ✕
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+      </div>
+    </LocaleContext.Provider>
   )
 }
 

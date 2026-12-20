@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { Disposable, OrcaWorkerApi, OrcaWorkspaceListItem } from 'orca/worker'
 import '../protocol.ts'
 import { formatBytes } from '../shared/file-utils.ts'
-import { MSG } from '../shared/messages.ts'
+import { MSG, normalizeLanguageSetting, resolveLocale, setCurrentLocale } from '../shared/messages.ts'
 import { posixBasename, posixDirname, posixNormalize } from '../shared/path-utils.ts'
 import {
   DEFAULT_PLUGIN_SETTINGS,
@@ -67,6 +67,7 @@ function clampInt(val: unknown, fallback: number, min: number, max: number): num
 function normalizeSettings(raw: Record<string, unknown> | undefined): PluginUserSettings {
   if (!raw) return { ...DEFAULT_SETTINGS }
   return {
+    language: normalizeLanguageSetting(raw.language),
     defaultLayout: raw.defaultLayout === 'tabs' ? 'tabs' : 'split',
     maxConcurrentTransfers: clampInt(raw.maxConcurrentTransfers, DEFAULT_SETTINGS.maxConcurrentTransfers, 1, 6),
     showHiddenFiles: typeof raw.showHiddenFiles === 'boolean' ? raw.showHiddenFiles : DEFAULT_SETTINGS.showHiddenFiles,
@@ -129,7 +130,7 @@ function toTransferAdapter(conn: SftpConnection): RemoteTransferAdapter {
     stat: async (remotePath) => {
       const info = await conn.stat(remotePath)
       if (!info) {
-        const err = new Error(`远程路径不存在：${remotePath}`) as NodeJS.ErrnoException
+        const err = new Error(MSG.errors.remotePathMissing(remotePath)) as NodeJS.ErrnoException
         err.code = 'ENOENT'
         throw err
       }
@@ -152,8 +153,20 @@ export default function activate(orca: OrcaWorkerApi): void {
   activeDisposers = []
 
   let currentSettings: PluginUserSettings = { ...DEFAULT_SETTINGS }
+  let lastHostLocale: string | undefined
   let cachedHosts: HostProfile[] = []
   const hostStates = new Map<string, HostStatusSnapshot>()
+
+  function syncLocale(hostLocale?: string): 'zh-CN' | 'en' {
+    if (hostLocale && hostLocale.trim()) {
+      lastHostLocale = hostLocale.trim()
+    }
+    const resolved = resolveLocale(currentSettings.language, lastHostLocale)
+    setCurrentLocale(resolved)
+    return resolved
+  }
+
+  syncLocale()
 
   function cleanJson<T>(value: T): T {
     return value === undefined ? (undefined as T) : (JSON.parse(JSON.stringify(value)) as T)
@@ -215,8 +228,13 @@ export default function activate(orca: OrcaWorkerApi): void {
       void orca.host
         .call('statusBar.update', {
           id: 'sftp-status',
-          text: `SFTP ${snap.activeCount} 传输中 ${pct}%`,
-          tooltip: `已连接 ${connectedCount} 台主机 · 活动 ${snap.activeCount} · 排队 ${snap.queuedCount} · 速率 ${formatBytes(totalSpeed)}/s · 点击打开 SFTP 主面板`,
+          text: MSG.statusBar.activeText(snap.activeCount, pct),
+          tooltip: MSG.statusBar.activeTooltip(
+            connectedCount,
+            snap.activeCount,
+            snap.queuedCount,
+            formatBytes(totalSpeed)
+          ),
           tone: 'accent'
         })
         .catch(() => undefined)
@@ -226,8 +244,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       void orca.host
         .call('statusBar.update', {
           id: 'sftp-status',
-          text: `SFTP ${snap.errorCount} 失败`,
-          tooltip: `已连接 ${connectedCount} 台主机 · ${snap.errorCount} 项传输失败 · 点击打开 SFTP 主面板`,
+          text: MSG.statusBar.errorText(snap.errorCount),
+          tooltip: MSG.statusBar.errorTooltip(connectedCount, snap.errorCount),
           tone: 'danger'
         })
         .catch(() => undefined)
@@ -239,8 +257,8 @@ export default function activate(orca: OrcaWorkerApi): void {
         text: connectedCount > 0 ? `SFTP (${connectedCount})` : MSG.statusBarIdle,
         tooltip:
           connectedCount > 0
-            ? `已连接 ${connectedCount} 台远程主机 · 点击打开 SFTP 主面板`
-            : 'Orca SFTP — 点击在主面板打开',
+            ? MSG.statusBar.connectedTooltip(connectedCount)
+            : MSG.statusBar.idleTooltip,
         tone: connectedCount > 0 ? 'success' : 'neutral'
       })
       .catch(() => undefined)
@@ -398,11 +416,11 @@ export default function activate(orca: OrcaWorkerApi): void {
       null
 
     if (!targetWorkspace) {
-      const msg = '未找到可用的本地 Orca 工作区，请先在 Orca 中打开一个本地项目或工作区'
+      const msg = MSG.errors.noLocalWorkspace
       orca.log(`打开主面板失败：${msg}`)
       void orca.host
         .call('notifications.show', {
-          title: 'Orca SFTP',
+          title: MSG.appTitle,
           body: msg
         })
         .catch(() => undefined)
@@ -492,7 +510,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     .get()
     .then((raw) => {
       currentSettings = normalizeSettings(raw)
+      syncLocale()
       transferManager.setMaxConcurrent(currentSettings.maxConcurrentTransfers)
+      updateStatusBar(transferManager.getSnapshot())
       post('settings.updated', currentSettings)
     })
     .catch(() => undefined)
@@ -503,7 +523,9 @@ export default function activate(orca: OrcaWorkerApi): void {
         .get()
         .then((raw) => {
           currentSettings = normalizeSettings(raw)
+          syncLocale()
           transferManager.setMaxConcurrent(currentSettings.maxConcurrentTransfers)
+          updateStatusBar(transferManager.getSnapshot())
           post('settings.updated', currentSettings)
         })
         .catch(() => undefined)
@@ -527,8 +549,14 @@ export default function activate(orca: OrcaWorkerApi): void {
       const connectedCount = pool.getConnectedHostIds().length
       void orca.host
         .call('notifications.show', {
-          title: 'Orca SFTP 状态摘要',
-          body: `已连接主机：${connectedCount} 台｜传输中：${snap.activeCount}｜排队：${snap.queuedCount}｜暂停：${snap.pausedCount}｜失败：${snap.errorCount}`
+          title: MSG.statusBar.statusSummaryTitle,
+          body: MSG.statusBar.statusSummaryBody(
+            connectedCount,
+            snap.activeCount,
+            snap.queuedCount,
+            snap.pausedCount,
+            snap.errorCount
+          )
         })
         .catch(() => undefined)
       return snap
@@ -545,8 +573,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       const hosts = await refreshHosts()
       void orca.host
         .call('notifications.show', {
-          title: 'Orca SFTP',
-          body: `已刷新主机列表，共发现 ${hosts.length} 台主机`
+          title: MSG.appTitle,
+          body: MSG.statusBar.refreshedHostsBody(hosts.length)
         })
         .catch(() => undefined)
       return { count: hosts.length }
@@ -555,7 +583,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   // 注册 Panel RPC 处理器（统一经 cleanJson 剥离 undefined，满足 Orca JsonValue 严格校验）
   activeDisposers.push(
-    handlePanel('app.bootstrap', async () => {
+    handlePanel('app.bootstrap', async (input) => {
       const [rawSettings, hosts, bookmarks, session] = await Promise.all([
         orca.settings.get().catch(() => ({})),
         refreshHosts(),
@@ -563,10 +591,12 @@ export default function activate(orca: OrcaWorkerApi): void {
         loadSession()
       ])
       currentSettings = normalizeSettings(rawSettings)
+      const locale = syncLocale(input?.locale)
       transferManager.setMaxConcurrent(currentSettings.maxConcurrentTransfers)
       const workspaceHint = await getWorkspaceHint()
       updateStatusBar(transferManager.getSnapshot())
       return {
+        locale,
         localHome: getLocalHome(),
         settings: currentSettings,
         hosts,
@@ -576,6 +606,16 @@ export default function activate(orca: OrcaWorkerApi): void {
         workspaceHint,
         session
       }
+    }),
+
+    handlePanel('settings.setLanguage', async ({ language, hostLocale }) => {
+      const nextLanguage = normalizeLanguageSetting(language)
+      await orca.settings.set('language', nextLanguage).catch(() => undefined)
+      currentSettings = { ...currentSettings, language: nextLanguage }
+      const locale = syncLocale(hostLocale)
+      updateStatusBar(transferManager.getSnapshot())
+      post('settings.updated', currentSettings)
+      return { settings: currentSettings, locale }
     }),
 
     handlePanel('session.save', async (partial) => {

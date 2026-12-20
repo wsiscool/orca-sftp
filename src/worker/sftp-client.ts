@@ -293,17 +293,9 @@ async function connectSshClient(
         const supportsPassword =
           serverAuthMethods.includes('password') || serverAuthMethods.includes('keyboard-interactive')
         if (!supportsPassword) {
-          reject(
-            new Error(
-              `认证失败：服务器仅允许 [${serverAuthMethods.join(', ')}]，未开启密码登录（当前账号：${host.username}）`
-            )
-          )
+          reject(new Error(MSG.errors.authPasswordDisabled(serverAuthMethods, host.username)))
         } else {
-          reject(
-            new Error(
-              `认证失败：账号 ${host.username} 密码被服务器拒绝（服务器支持：${serverAuthMethods.join(', ')}）`
-            )
-          )
+          reject(new Error(MSG.errors.authPasswordRejected(host.username, serverAuthMethods)))
         }
       } else {
         reject(err)
@@ -340,7 +332,7 @@ async function connectSshClient(
 
     client.once('close', () => {
       if (!settled) {
-        finishError(new Error(`SSH 连接已关闭：${host.name}`))
+        finishError(new Error(MSG.errors.sshConnectionClosed(host.name)))
       }
     })
 
@@ -673,11 +665,11 @@ export class SftpConnection {
   async deleteRecursive(p: string): Promise<void> {
     this.assertAlive()
     if (!p || !p.trim()) {
-      throw new Error('拒绝删除空的远程路径')
+      throw new Error(MSG.errors.emptyRemoteDeletePath)
     }
     const normPath = posixNormalize(p)
     if (normPath === '/' || normPath === '.') {
-      throw new Error(`禁止删除远程根目录：${normPath}`)
+      throw new Error(MSG.errors.deleteRemoteRootForbidden(normPath))
     }
     const info = await this.lstat(normPath)
     if (!info) return
@@ -723,7 +715,7 @@ export class SftpConnection {
     const maxBytes = maxKB * 1024
     const info = await this.stat(normPath)
     if (!info) {
-      throw new Error(`文件不存在：${normPath}`)
+      throw new Error(MSG.errors.fileNotFound(normPath))
     }
     if (info.size > maxBytes) {
       throw new Error(MSG.editor.tooLarge(Math.ceil(info.size / 1024), maxKB))
@@ -749,7 +741,7 @@ export class SftpConnection {
         resolve()
       })
       stream.once('close', () => {
-        if (!ended) reject(new Error('读取远程文件中断，连接已关闭'))
+        if (!ended) reject(new Error(MSG.errors.remoteReadInterrupted))
       })
     })
 
@@ -792,7 +784,7 @@ export class SftpConnection {
     } catch (err) {
       if (!isSftpNotFoundError(err)) {
         throw new Error(
-          `无法检测目标文件类型（${inputPath}），为保护文件安全已中止保存：${err instanceof Error ? err.message : String(err)}`
+          MSG.errors.remoteStatTypeFailed(inputPath, err instanceof Error ? err.message : String(err))
         )
       }
     }
@@ -807,7 +799,7 @@ export class SftpConnection {
         })
       }).catch(() => null)
       if (!resolved) {
-        throw new Error(`无法解析符号链接真实目标路径（${inputPath}），为保护软链接已中止保存`)
+        throw new Error(MSG.errors.remoteSymlinkResolveFailed(inputPath))
       }
       normPath = resolved
     }
@@ -837,24 +829,24 @@ export class SftpConnection {
 
     const verifyRemoteTargetVersion = async (
       targetStat: { size: number } | null,
-      stageLabel: '编辑期间' | '保存期间'
+      stage: 'editing' | 'saving'
     ): Promise<void> => {
       if (isRecreate) {
         // R10-01：重新创建模式要求目标文件不存在；若已被其他程序恢复/新建，禁止覆盖
         if (targetStat) {
-          throw new Error('EDITOR_CONFLICT:远程目标文件已被其他程序重新创建，请重新加载或确认覆盖')
+          throw new Error(MSG.errors.editorConflictRecreated(true))
         }
         return
       }
       if (!options?.expectedHash || options.force) return
       // R8-01：若打开编辑时文件存在，而当前目标已被删除或移动，绝不静默重建，提示用户确认
       if (!targetStat) {
-        throw new Error(`EDITOR_CONFLICT:远程文件在${stageLabel}已被删除或移动，请确认是否重新创建`)
+        throw new Error(MSG.errors.editorConflictDeleted(true, stage))
       }
       const maxCheckBytes = (options.maxCheckKB ?? 4096) * 1024
       // R3-02：文件超过可校验上限时绝不静默放行，明确触发冲突提示由用户决定
       if (targetStat.size > maxCheckBytes) {
-        throw new Error('EDITOR_CONFLICT:远程文件已发生变化且超过可校验大小上限，请重新加载或确认覆盖')
+        throw new Error(MSG.errors.editorConflictTooLarge(true))
       }
       const chunks: Buffer[] = []
       await this.withAlivePromise<void>((resolve, reject) => {
@@ -863,7 +855,7 @@ export class SftpConnection {
         rs.on('data', (c: Buffer) => chunks.push(c))
         rs.on('error', (err: Error) => {
           if (isSftpNotFoundError(err)) {
-            reject(new Error(`EDITOR_CONFLICT:远程文件在${stageLabel}已被删除或移动，请确认是否重新创建`))
+            reject(new Error(MSG.errors.editorConflictDeleted(true, stage)))
             return
           }
           reject(err)
@@ -873,16 +865,16 @@ export class SftpConnection {
           resolve()
         })
         rs.once('close', () => {
-          if (!ended) reject(new Error('校验远程文件版本中断'))
+          if (!ended) reject(new Error(MSG.errors.remoteVerifyInterrupted))
         })
       })
       const currentHash = crypto.createHash('sha256').update(Buffer.concat(chunks)).digest('hex')
       if (currentHash !== options.expectedHash) {
-        throw new Error(`EDITOR_CONFLICT:远程文件在${stageLabel}已被其他程序修改`)
+        throw new Error(MSG.errors.editorConflictModified(true, stage))
       }
     }
 
-    await verifyRemoteTargetVersion(existingRaw, '编辑期间')
+    await verifyRemoteTargetVersion(existingRaw, 'editing')
 
     const formatted = applyLineEnding(content, lineEnding)
     const buffer = Buffer.from(formatted, 'utf8')
@@ -915,7 +907,7 @@ export class SftpConnection {
             tmpOwned = true
             resolve()
           } else {
-            reject(new Error('写入远程临时文件中断，连接已关闭'))
+            reject(new Error(MSG.errors.remoteWriteTempInterrupted))
           }
         })
         stream.end(buffer)
@@ -925,16 +917,14 @@ export class SftpConnection {
       const writtenStat = await this.withAlivePromise<{ size: number; uid?: number; gid?: number }>((resolve, reject) => {
         this.sftp.stat(tmpPath, (err, stats) => {
           if (err || !stats) {
-            reject(new Error(`无法校验临时文件状态：${err?.message ?? 'stat 返回空'}`))
+            reject(new Error(MSG.errors.remoteVerifyTempStatFailed(err?.message ?? 'empty stat')))
             return
           }
           resolve({ size: stats.size ?? 0, uid: stats.uid, gid: stats.gid })
         })
       })
       if (writtenStat.size !== buffer.length) {
-        throw new Error(
-          `临时文件写入不完整（期望 ${buffer.length} 字节，实际 ${writtenStat.size} 字节），已中止保存以防文件损坏`
-        )
+        throw new Error(MSG.errors.remoteTempIncomplete(buffer.length, writtenStat.size))
       }
       if (buffer.length > 0) {
         const actualHash = await this.withAlivePromise<string>((resolve, reject) => {
@@ -942,17 +932,17 @@ export class SftpConnection {
           const hash = crypto.createHash('sha256')
           const rs = this.sftp.createReadStream(tmpPath)
           rs.on('data', (chunk: Buffer) => hash.update(chunk))
-          rs.on('error', (err: Error) => reject(new Error(`读取临时文件校验失败：${err.message}`)))
+          rs.on('error', (err: Error) => reject(new Error(MSG.errors.remoteVerifyTempReadFailed(err.message))))
           rs.once('end', () => {
             ended = true
             resolve(hash.digest('hex'))
           })
           rs.once('close', () => {
-            if (!ended) reject(new Error('校验临时文件读取流异常关闭'))
+            if (!ended) reject(new Error(MSG.errors.remoteVerifyTempReadClosed))
           })
         })
         if (actualHash !== contentHash) {
-          throw new Error('临时文件写入内容校验不一致（SHA-256 不匹配），已中止保存以防文件损坏')
+          throw new Error(MSG.errors.remoteTempHashMismatch)
         }
       }
 
@@ -982,7 +972,13 @@ export class SftpConnection {
             tmpStat !== null && tmpStat.uid === existingRaw.uid && tmpStat.gid === existingRaw.gid
           if (!ownerAlreadyMatches) {
             throw new Error(
-              `恢复原文件所有者失败（原 ${existingRaw.uid}:${existingRaw.gid}，当前 ${tmpStat?.uid ?? '未知'}:${tmpStat?.gid ?? '未知'}），为防止改变文件归属已中止保存：${chownErr.message}`
+              MSG.errors.remoteChownFailed(
+                existingRaw.uid,
+                existingRaw.gid,
+                tmpStat?.uid !== undefined ? String(tmpStat.uid) : MSG.common.unknown,
+                tmpStat?.gid !== undefined ? String(tmpStat.gid) : MSG.common.unknown,
+                chownErr.message
+              )
             )
           }
         }
@@ -992,7 +988,7 @@ export class SftpConnection {
       if (existingRaw?.mode !== undefined) {
         await this.withAlivePromise<void>((resolve, reject) => {
           this.sftp.chmod(tmpPath, existingRaw.mode! & 0o7777, (err) => {
-            if (err) reject(new Error(`恢复原文件权限失败：${err.message}`))
+            if (err) reject(new Error(MSG.errors.remoteChmodFailed(err.message)))
             else resolve()
           })
         })
@@ -1013,7 +1009,7 @@ export class SftpConnection {
             resolve({ size: stats.size ?? 0 })
           })
         })
-        await verifyRemoteTargetVersion(preCommitStat, '保存期间')
+        await verifyRemoteTargetVersion(preCommitStat, 'saving')
       }
 
       if (!existingRaw) {
@@ -1030,14 +1026,13 @@ export class SftpConnection {
             await this.renameRaw(tmpPath, normPath)
             tmpOwned = false
           } catch (commitErr) {
+            const commitMsg = (commitErr as Error)?.message ?? String(commitErr)
             try {
               await this.renameRaw(prevPath, normPath)
             } catch {
-              throw new Error(
-                `保存替换失败且自动回滚失败，原文件已保留在：${prevPath}（原因：${(commitErr as Error)?.message ?? String(commitErr)}）`
-              )
+              throw new Error(MSG.errors.remoteSaveCommitRollbackFailed(prevPath, commitMsg))
             }
-            throw new Error(`保存替换失败（已自动恢复原文件）：${(commitErr as Error)?.message ?? String(commitErr)}`)
+            throw new Error(MSG.errors.remoteSaveCommitRestored(commitMsg))
           }
           await this.deleteFile(prevPath).catch(() => undefined)
         }
@@ -1107,7 +1102,7 @@ export class SftpConnection {
               clearTimeout(initTimer)
               initTimer = null
             }
-            reject(new Error(reason || '远程 tail 进程异常提前退出'))
+            reject(new Error(reason || MSG.errors.remoteTailEarlyExit))
             return
           }
           if (!stopped) {
@@ -1177,7 +1172,7 @@ export class SftpConnection {
             remainder = ''
           }
           stderrBuf += stderrDecoder.end()
-          const reason = stderrBuf.trim() || (code ? `tail 进程退出（代码 ${code}）` : undefined)
+          const reason = stderrBuf.trim() || (code ? MSG.errors.remoteTailExitCode(code) : undefined)
           emitEnd(reason)
         })
 
@@ -1247,10 +1242,10 @@ export async function connectSftp(
           settled = true
           reject(err)
         }
-        jumpClient!.once('close', () => fail(new Error(`跳板机（${jumpHost.name}）连接已关闭`)))
+        jumpClient!.once('close', () => fail(new Error(MSG.errors.jumpHostClosed(jumpHost.name))))
         jumpClient!.forwardOut('127.0.0.1', 0, host.hostname, host.port, (err, stream) => {
           if (err) {
-            fail(new Error(`跳板机（${jumpHost.name}）转发连接失败：${err.message}`))
+            fail(new Error(MSG.errors.jumpHostForwardFailed(jumpHost.name, err.message)))
             return
           }
           stream.on('error', () => {
@@ -1273,7 +1268,7 @@ export async function connectSftp(
         client.end()
         reject(err)
       }
-      client.once('close', () => fail(new Error('初始化 SFTP 子系统时 SSH 连接已关闭')))
+      client.once('close', () => fail(new Error(MSG.errors.sftpInitClosed)))
       client.sftp((err, wrapper) => {
         if (err) {
           fail(err)

@@ -1,5 +1,5 @@
 import type { HostKeyPrompt } from '../../shared/types.ts'
-import { MSG } from '../../shared/messages.ts'
+import { useMessages } from '../i18n.tsx'
 
 export interface HostKeyModalProps {
   prompt: HostKeyPrompt
@@ -9,6 +9,7 @@ export interface HostKeyModalProps {
 }
 
 export function HostKeyModal({ prompt, busy, onConfirm, onCancel }: HostKeyModalProps) {
+  const msg = useMessages()
   const isMismatch = prompt.kind === 'mismatch'
 
   return (
@@ -16,20 +17,20 @@ export function HostKeyModal({ prompt, busy, onConfirm, onCancel }: HostKeyModal
       <div class="modal-card">
         <div class="modal-header">
           <h3 class="modal-title" style={{ color: isMismatch ? 'var(--sftp-danger)' : 'var(--sftp-warning)' }}>
-            {isMismatch ? MSG.hostKey.mismatchTitle : MSG.hostKey.unknownTitle}
+            {isMismatch ? msg.hostKey.mismatchTitle : msg.hostKey.unknownTitle}
           </h3>
-          <button type="button" class="btn btn-ghost btn-icon" onClick={onCancel} disabled={busy} title="关闭">
+          <button type="button" class="btn btn-ghost btn-icon" onClick={onCancel} disabled={busy} title={msg.common.close}>
             ✕
           </button>
         </div>
 
         <div class="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <div style={{ fontSize: '12.5px', lineHeight: 1.55 }}>
-            {isMismatch ? MSG.hostKey.mismatchDesc : MSG.hostKey.unknownDesc}
+            {isMismatch ? msg.hostKey.mismatchDesc : msg.hostKey.unknownDesc}
           </div>
 
           <div class="form-field">
-            <span class="form-label">目标主机</span>
+            <span class="form-label">{msg.hostKey.targetHostLabel}</span>
             <div class="fp-box">
               {prompt.hostName} ({prompt.hostname}:{prompt.port}) · {prompt.algorithm}
             </div>
@@ -37,24 +38,26 @@ export function HostKeyModal({ prompt, busy, onConfirm, onCancel }: HostKeyModal
 
           {isMismatch && prompt.previousFingerprint && (
             <div class="form-field">
-              <span class="form-label">本地 known_hosts 原有指纹</span>
+              <span class="form-label">{msg.hostKey.previousFingerprintLabel}</span>
               <div class="fp-box">{prompt.previousFingerprint}</div>
             </div>
           )}
 
           <div class="form-field">
-            <span class="form-label">{isMismatch ? '当前设备返回的新指纹' : '远程主机公钥指纹'}</span>
+            <span class="form-label">
+              {isMismatch ? msg.hostKey.newFingerprintLabel : msg.hostKey.remoteFingerprintLabel}
+            </span>
             <div class={isMismatch ? 'fp-box danger' : 'fp-box warning'}>{prompt.fingerprint}</div>
           </div>
 
           <div style={{ fontSize: '11.5px', color: 'var(--sftp-text-muted)', wordBreak: 'break-all' }}>
-            known_hosts 文件：{prompt.knownHostsPath}（记录键：{prompt.hostKeyTarget}）
+            {msg.hostKey.knownHostsInfo(prompt.knownHostsPath, prompt.hostKeyTarget)}
           </div>
         </div>
 
         <div class="modal-footer">
           <button type="button" class="btn" onClick={onCancel} disabled={busy}>
-            {MSG.hostKey.cancel}
+            {msg.hostKey.cancel}
           </button>
           {isMismatch ? (
             <button
@@ -63,7 +66,7 @@ export function HostKeyModal({ prompt, busy, onConfirm, onCancel }: HostKeyModal
               onClick={() => onConfirm('replace')}
               disabled={busy}
             >
-              {busy ? '处理中...' : MSG.hostKey.replaceAndReconnect}
+              {busy ? msg.common.processing : msg.hostKey.replaceAndReconnect}
             </button>
           ) : (
             <button
@@ -72,7 +75,7 @@ export function HostKeyModal({ prompt, busy, onConfirm, onCancel }: HostKeyModal
               onClick={() => onConfirm('trust')}
               disabled={busy}
             >
-              {busy ? '处理中...' : MSG.hostKey.trustAndConnect}
+              {busy ? msg.common.processing : msg.hostKey.trustAndConnect}
             </button>
           )}
         </div>

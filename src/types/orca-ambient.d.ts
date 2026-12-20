@@ -107,6 +107,7 @@ declare module 'orca/worker' {
 }
 
 interface OrcaPanelGlobal {
+  readonly locale?: string
   plugin: {
     request<K extends keyof import('orca').PluginRequests>(
       name: K,

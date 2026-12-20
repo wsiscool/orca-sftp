@@ -12,6 +12,7 @@ import type {
   TransferSnapshot,
   TransferStatus
 } from '../shared/types.ts'
+import { MSG } from '../shared/messages.ts'
 import {
   PART_SUFFIX,
   posixBasename,
@@ -780,7 +781,7 @@ export class TransferManager {
           if (prefixCheck.status === 'error') {
             // R7-03：续传前校验读取失败（如网络闪断/临时权限问题）时保留原有 .part 与进度，绝不从 0 覆盖重传
             task.transferredBytes = existingPartSize
-            throw new Error(`续传前无法读取文件进行完整性校验（${prefixCheck.reason}），已保留已有进度，请重试`)
+            throw new Error(MSG.errors.transferResumeVerifyReadFailed(prefixCheck.reason))
           }
           if (prefixCheck.status === 'match') {
             startOffset = existingPartSize
@@ -858,16 +859,14 @@ export class TransferManager {
 
       const actualPartSize = await this.getPartSize(task, partPath)
       if (actualPartSize !== task.totalBytes) {
-        throw new Error(
-          `临时文件完整性校验失败（期望 ${task.totalBytes} 字节，实际 ${actualPartSize} 字节），已中止提交`
-        )
+        throw new Error(MSG.errors.transferPartSizeMismatch(task.totalBytes, actualPartSize))
       }
       const postSrcMeta = await this.statSource(task)
       if (postSrcMeta.size !== task.totalBytes || postSrcMeta.mtimeMs !== task.sourceMtimeMs) {
         this.partMetaByLock.delete(lockKey)
         task.hasWrittenPart = false
         await this.cleanupPartFile(task, partPath)
-        throw new Error('源文件在传输过程中发生了变化，已中止提交以防数据不一致，请重试')
+        throw new Error(MSG.errors.transferSourceChanged)
       }
       if (task.totalBytes > 0) {
         const verifyRes = await this.verifyPartPrefixMatchesSource(
@@ -895,11 +894,11 @@ export class TransferManager {
           this.partMetaByLock.delete(lockKey)
           task.hasWrittenPart = false
           await this.cleanupPartFile(task, partPath)
-          throw new Error('源文件在传输过程中内容已发生变化（完整性校验不一致），已中止提交以防文件损坏，请重试')
+          throw new Error(MSG.errors.transferSourceContentChanged)
         }
         if (verifyRes.status === 'error') {
           // R5-02：校验读取失败（权限不足/断网等）明确提示真实原因，不误报内容变化，且保留 .part 便于重试
-          throw new Error(`无法读取文件进行完整性校验（${verifyRes.reason}），已中止提交`)
+          throw new Error(MSG.errors.transferVerifyReadFailed(verifyRes.reason))
         }
       }
 
@@ -1008,7 +1007,7 @@ export class TransferManager {
         if (!settled) {
           settled = true
           if (!hadError) resolve()
-          else reject(new Error('写入空文件时连接异常关闭'))
+          else reject(new Error(MSG.errors.transferEmptyWriteClosed))
         }
       })
       ws.end()
@@ -1125,7 +1124,7 @@ export class TransferManager {
           return
         }
         writeStream.destroy()
-        failWith(new Error('读取流异常关闭，传输已中断'))
+        failWith(new Error(MSG.errors.transferReadStreamClosed))
       })
 
       readStream.on('error', (err) => {
@@ -1161,7 +1160,7 @@ export class TransferManager {
           finishWith('done')
         } else {
           readStream.destroy()
-          failWith(new Error('写入流异常关闭，传输已中断'))
+          failWith(new Error(MSG.errors.transferWriteStreamClosed))
         }
       })
 
@@ -1226,14 +1225,13 @@ export class TransferManager {
           try {
             await adapter.renameRaw(partPath, task.targetPath)
           } catch (commitErr) {
+            const commitMsg = (commitErr as Error)?.message ?? String(commitErr)
             try {
               await adapter.renameRaw(bakPath, task.targetPath)
             } catch {
-              throw new Error(
-                `提交新文件失败且自动回滚失败，原文件备份安全保留在：${bakPath}（原因：${(commitErr as Error)?.message ?? String(commitErr)}）`
-              )
+              throw new Error(MSG.errors.transferCommitRollbackFailed(bakPath, commitMsg))
             }
-            throw new Error(`提交新文件失败（已自动恢复原文件）：${(commitErr as Error)?.message ?? String(commitErr)}`)
+            throw new Error(MSG.errors.transferCommitRestored(commitMsg))
           }
         } else {
           const dir = path.dirname(task.targetPath)
@@ -1244,14 +1242,13 @@ export class TransferManager {
           try {
             await fs.promises.rename(partPath, task.targetPath)
           } catch (commitErr) {
+            const commitMsg = (commitErr as Error)?.message ?? String(commitErr)
             try {
               await fs.promises.rename(bakPath, task.targetPath)
             } catch {
-              throw new Error(
-                `提交新文件失败且自动回滚失败，原文件备份安全保留在：${bakPath}（原因：${(commitErr as Error)?.message ?? String(commitErr)}）`
-              )
+              throw new Error(MSG.errors.transferCommitRollbackFailed(bakPath, commitMsg))
             }
-            throw new Error(`提交新文件失败（已自动恢复原文件）：${(commitErr as Error)?.message ?? String(commitErr)}`)
+            throw new Error(MSG.errors.transferCommitRestored(commitMsg))
           }
         }
         return 'committed'
@@ -1271,14 +1268,13 @@ export class TransferManager {
           try {
             await adapter.renameRaw(partPath, task.targetPath)
           } catch (commitErr) {
+            const commitMsg = (commitErr as Error)?.message ?? String(commitErr)
             try {
               await adapter.renameRaw(prevBackupPath, task.targetPath)
             } catch {
-              throw new Error(
-                `覆盖提交失败且恢复原文件失败，原文件已保留在临时备份：${prevBackupPath}（原因：${(commitErr as Error)?.message ?? String(commitErr)}）`
-              )
+              throw new Error(MSG.errors.transferOverwriteRollbackFailed(prevBackupPath, commitMsg))
             }
-            throw new Error(`覆盖提交失败（已自动恢复原文件）：${(commitErr as Error)?.message ?? String(commitErr)}`)
+            throw new Error(MSG.errors.transferOverwriteRestored(commitMsg))
           }
           await removeRemoteFileQuiet(adapter, prevBackupPath)
         } else {
@@ -1292,14 +1288,13 @@ export class TransferManager {
           try {
             await fs.promises.rename(partPath, task.targetPath)
           } catch (commitErr) {
+            const commitMsg = (commitErr as Error)?.message ?? String(commitErr)
             try {
               await fs.promises.rename(prevBackupPath, task.targetPath)
             } catch {
-              throw new Error(
-                `覆盖提交失败且恢复原文件失败，原文件已保留在临时备份：${prevBackupPath}（原因：${(commitErr as Error)?.message ?? String(commitErr)}）`
-              )
+              throw new Error(MSG.errors.transferOverwriteRollbackFailed(prevBackupPath, commitMsg))
             }
-            throw new Error(`覆盖提交失败（已自动恢复原文件）：${(commitErr as Error)?.message ?? String(commitErr)}`)
+            throw new Error(MSG.errors.transferOverwriteRestored(commitMsg))
           }
           await removeLocalFileQuiet(prevBackupPath)
         }
@@ -1397,7 +1392,7 @@ export class TransferManager {
       stream.once('end', () => {
         if (settled) return
         if (remaining === 0) finish({ ok: true, hash: hash.digest('hex') })
-        else finish({ ok: false, error: `读取字节不足（尚缺 ${remaining} 字节）` })
+        else finish({ ok: false, error: MSG.errors.transferShortRead(remaining) })
       })
       stream.once('close', () => {
         if (settled) return
@@ -1406,7 +1401,7 @@ export class TransferManager {
         } else if (remaining === 0) {
           finish({ ok: true, hash: hash.digest('hex') })
         } else {
-          finish({ ok: false, error: '校验读取流异常关闭' })
+          finish({ ok: false, error: MSG.errors.transferVerifyStreamClosed })
         }
       })
     })
@@ -1463,10 +1458,10 @@ export class TransferManager {
         return { status: 'aborted' }
       }
       if (!srcRes.ok) {
-        return { status: 'error', reason: srcRes.error || '读取源文件失败' }
+        return { status: 'error', reason: srcRes.error || MSG.errors.transferReadSourceFailed }
       }
       if (!partRes.ok) {
-        return { status: 'error', reason: partRes.error || '读取临时文件失败' }
+        return { status: 'error', reason: partRes.error || MSG.errors.transferReadPartFailed }
       }
       task.verifiedBytes = prefixBytes
       this.emitSnapshotNow()

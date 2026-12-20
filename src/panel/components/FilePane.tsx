@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { BookmarkEntry, FileEntry, Side } from '../../shared/types.ts'
-import { MSG } from '../../shared/messages.ts'
 import { buildPathBreadcrumbs, formatBytes, formatModeOctal } from '../../shared/file-utils.ts'
+import { useMessages } from '../i18n.tsx'
 
 export interface FilePaneProps {
   side: Side
@@ -114,6 +114,7 @@ export function FilePane({
   onTailLog,
   onCopyPath
 }: FilePaneProps) {
+  const msg = useMessages()
   const [pathDraft, setPathDraft] = useState(path)
   const [editingPath, setEditingPath] = useState(false)
   const [filterText, setFilterText] = useState('')
@@ -371,7 +372,7 @@ export function FilePane({
   }, [contextMenu, selectedPaths, selectedEntries])
 
   const singleContextEntry = contextTargets.length === 1 ? contextTargets[0] : null
-  const transferLabel = side === 'local' ? MSG.browser.uploadSelected : MSG.browser.downloadSelected
+  const transferLabel = side === 'local' ? msg.browser.uploadSelected : msg.browser.downloadSelected
 
   const handleTableKeyDown = (e: KeyboardEvent) => {
     if (disabled) return
@@ -484,7 +485,7 @@ export function FilePane({
           type="button"
           class="btn btn-sm btn-ghost"
           disabled={disabled || !parentPath || loading}
-          title={MSG.browser.up}
+          title={msg.browser.up}
           onClick={() => parentPath && onNavigate(parentPath)}
         >
           ↑
@@ -494,7 +495,7 @@ export function FilePane({
           type="button"
           class="btn btn-sm btn-ghost"
           disabled={disabled || loading}
-          title={MSG.browser.home}
+          title={msg.browser.home}
           onClick={onGoHome}
         >
           ⌂
@@ -506,19 +507,19 @@ export function FilePane({
           disabled={disabled || !workspacePath || loading}
           title={
             workspacePath
-              ? `跳转到${workspaceLabel ? `「${workspaceLabel}」` : MSG.browser.workspace}：${workspacePath}`
-              : '当前端暂无关联工作区路径'
+              ? msg.browser.workspaceJumpTooltip(workspaceLabel, workspacePath)
+              : msg.browser.workspaceUnavailableTooltip
           }
           onClick={() => workspacePath && onNavigate(workspacePath)}
         >
-          {MSG.browser.workspace}
+          {msg.browser.workspace}
         </button>
 
         <button
           type="button"
           class="btn btn-sm btn-ghost"
           disabled={disabled || loading}
-          title={MSG.browser.refresh}
+          title={msg.browser.refresh}
           onClick={onRefresh}
         >
           ↻
@@ -533,9 +534,9 @@ export function FilePane({
             class={`btn btn-sm ${bookmarksOpen ? 'btn-active' : ''}`}
             disabled={disabled}
             onClick={() => setBookmarksOpen((v) => !v)}
-            title={MSG.browser.bookmarks}
+            title={msg.browser.bookmarks}
           >
-            ★ {MSG.browser.bookmarks}
+            ★ {msg.browser.bookmarks}
           </button>
 
           {bookmarksOpen && (
@@ -549,12 +550,12 @@ export function FilePane({
                   setBookmarksOpen(false)
                 }}
               >
-                <span style={{ fontWeight: 600 }}>+ {MSG.browser.addBookmark}</span>
+                <span style={{ fontWeight: 600 }}>+ {msg.browser.addBookmark}</span>
               </button>
               <div class="dropdown-divider" />
               {bookmarks.length === 0 ? (
                 <div style={{ padding: '8px', fontSize: '12px', color: 'var(--sftp-text-dim)', textAlign: 'center' }}>
-                  {MSG.browser.noBookmarks}
+                  {msg.browser.noBookmarks}
                 </div>
               ) : (
                 bookmarks.map((bm) => (
@@ -575,7 +576,7 @@ export function FilePane({
                       type="button"
                       class="btn btn-ghost btn-icon"
                       style={{ width: '20px', height: '20px', fontSize: '11px' }}
-                      title="删除书签"
+                      title={msg.browser.removeBookmark}
                       onClick={(e) => {
                         e.stopPropagation()
                         onRemoveBookmark(bm.id)
@@ -600,7 +601,7 @@ export function FilePane({
             class="input path-input"
             value={pathDraft}
             disabled={disabled}
-            placeholder={side === 'local' ? '输入本地路径...' : '输入远程路径...'}
+            placeholder={side === 'local' ? msg.browser.localPathPlaceholder : msg.browser.remotePathPlaceholder}
             onInput={(e) => setPathDraft(e.currentTarget.value)}
             onBlur={() => {
               setPathDraft(path)
@@ -620,7 +621,7 @@ export function FilePane({
             disabled={disabled || loading}
             onMouseDown={(e) => e.preventDefault()}
           >
-            跳转
+            {msg.browser.go}
           </button>
         </form>
       ) : (
@@ -628,7 +629,7 @@ export function FilePane({
           <div
             ref={breadcrumbWrapRef}
             class="path-breadcrumb-bar"
-            title="点击目录段直接跳转，点击空白处编辑路径 (Ctrl+L)"
+            title={msg.browser.breadcrumbTooltip}
             onClick={enterPathEditMode}
           >
             {breadcrumbs.map((seg, idx) => {
@@ -656,11 +657,11 @@ export function FilePane({
           <button
             type="button"
             class="btn btn-sm btn-ghost"
-            title="编辑路径 (Ctrl+L)"
+            title={msg.browser.editPathTooltip}
             disabled={loading}
             onClick={enterPathEditMode}
           >
-            编辑
+            {msg.browser.editPath}
           </button>
         </div>
       )}
@@ -692,7 +693,7 @@ export function FilePane({
           type="text"
           class="input filter-input"
           disabled={disabled}
-          placeholder={MSG.browser.filterPlaceholder}
+          placeholder={msg.browser.filterPlaceholder}
           value={filterText}
           onInput={(e) => setFilterText(e.currentTarget.value)}
         />
@@ -701,7 +702,7 @@ export function FilePane({
             type="button"
             class="btn btn-ghost btn-sm"
             onClick={() => setFilterText('')}
-            title="清空筛选"
+            title={msg.browser.clearFilter}
           >
             ✕
           </button>
@@ -711,7 +712,7 @@ export function FilePane({
           class={`btn btn-sm ${showHidden ? 'btn-active' : ''}`}
           disabled={disabled}
           onClick={onToggleHidden}
-          title={MSG.browser.showHidden}
+          title={msg.browser.showHidden}
         >
           .*
         </button>
@@ -730,32 +731,32 @@ export function FilePane({
         onContextMenu={(e) => openContextMenu(e, null)}
       >
         {disabled ? (
-          <div class="pane-empty">{disabledHint ?? MSG.browser.notConnectedHint}</div>
+          <div class="pane-empty">{disabledHint ?? msg.browser.notConnectedHint}</div>
         ) : loading && entries.length === 0 ? (
-          <div class="pane-empty">正在加载目录...</div>
+          <div class="pane-empty">{msg.browser.loadingDir}</div>
         ) : visibleEntries.length === 0 ? (
           <div class="pane-empty">
-            <span>{filterText.trim() ? '无匹配当前筛选条件的文件' : MSG.browser.emptyDir}</span>
+            <span>{filterText.trim() ? msg.browser.noFilterMatch : msg.browser.emptyDir}</span>
           </div>
         ) : (
           <table class="file-table">
             <thead onClick={(e) => e.stopPropagation()}>
               <tr>
                 <th class="col-name" onClick={() => toggleSort('name')}>
-                  {MSG.browser.nameCol}
+                  {msg.browser.nameCol}
                   {sortIndicator('name')}
                 </th>
                 <th class="col-size" onClick={() => toggleSort('size')}>
-                  {MSG.browser.sizeCol}
+                  {msg.browser.sizeCol}
                   {sortIndicator('size')}
                 </th>
                 {showMtimeCol && (
                   <th class="col-mtime" onClick={() => toggleSort('mtime')}>
-                    {MSG.browser.mtimeCol}
+                    {msg.browser.mtimeCol}
                     {sortIndicator('mtime')}
                   </th>
                 )}
-                {showModeCol && <th class="col-mode">{MSG.browser.modeCol}</th>}
+                {showModeCol && <th class="col-mode">{msg.browser.modeCol}</th>}
               </tr>
             </thead>
             <tbody>
@@ -797,13 +798,13 @@ export function FilePane({
       {/* 底部选中项快捷上传/下载条 */}
       {!disabled && selectedEntries.length > 0 && (
         <div class="selection-bar">
-          <span>已选中 {selectedEntries.length} 项</span>
+          <span>{msg.browser.selectedCount(selectedEntries.length)}</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <button
               type="button"
               class="btn btn-primary btn-sm"
               disabled={!canTransfer}
-              title={canTransfer ? transferLabel : MSG.errors.hostNotConnected}
+              title={canTransfer ? transferLabel : msg.errors.hostNotConnected}
               onClick={() => onTransferSelected(selectedEntries)}
             >
               {side === 'local' ? '↑ ' : '↓ '}
@@ -814,7 +815,7 @@ export function FilePane({
               class="btn btn-ghost btn-sm"
               onClick={() => setSelectedPaths(new Set())}
             >
-              取消选择
+              {msg.browser.clearSelection}
             </button>
           </div>
         </div>
@@ -854,7 +855,7 @@ export function FilePane({
                     setContextMenu(null)
                   }}
                 >
-                  <span>打开文件夹</span>
+                  <span>{msg.browser.openFolder}</span>
                 </button>
               )}
 
@@ -868,7 +869,7 @@ export function FilePane({
                       setContextMenu(null)
                     }}
                   >
-                    <span>{MSG.browser.quickEdit}</span>
+                    <span>{msg.browser.quickEdit}</span>
                   </button>
                   <button
                     type="button"
@@ -878,7 +879,7 @@ export function FilePane({
                       setContextMenu(null)
                     }}
                   >
-                    <span>{MSG.browser.tailLog}</span>
+                    <span>{msg.browser.tailLog}</span>
                   </button>
                 </>
               )}
@@ -895,7 +896,7 @@ export function FilePane({
                       setContextMenu(null)
                     }}
                   >
-                    <span>{MSG.browser.rename}</span>
+                    <span>{msg.browser.rename}</span>
                   </button>
                   {side === 'remote' && onChmod && (
                     <button
@@ -906,7 +907,7 @@ export function FilePane({
                         setContextMenu(null)
                       }}
                     >
-                      <span>{MSG.browser.chmod}</span>
+                      <span>{msg.browser.chmod}</span>
                     </button>
                   )}
                   <button
@@ -917,7 +918,7 @@ export function FilePane({
                       setContextMenu(null)
                     }}
                   >
-                    <span>{MSG.browser.copyPath}</span>
+                    <span>{msg.browser.copyPath}</span>
                   </button>
                 </>
               )}
@@ -931,7 +932,7 @@ export function FilePane({
                 }}
               >
                 <span>
-                  {MSG.browser.delete} ({contextTargets.length})
+                  {msg.browser.delete} ({contextTargets.length})
                 </span>
               </button>
 
@@ -947,7 +948,7 @@ export function FilePane({
               setContextMenu(null)
             }}
           >
-            <span>{MSG.browser.newFolder}</span>
+            <span>{msg.browser.newFolder}</span>
           </button>
           <button
             type="button"
@@ -957,7 +958,7 @@ export function FilePane({
               setContextMenu(null)
             }}
           >
-            <span>{MSG.browser.newFile}</span>
+            <span>{msg.browser.newFile}</span>
           </button>
           <button
             type="button"
@@ -967,7 +968,7 @@ export function FilePane({
               setContextMenu(null)
             }}
           >
-            <span>{MSG.browser.refresh}</span>
+            <span>{msg.browser.refresh}</span>
           </button>
         </div>
       )}

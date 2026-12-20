@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'preact/hooks'
 import type { TransferItemSnapshot, TransferSnapshot, TransferStatus } from '../../shared/types.ts'
-import { MSG } from '../../shared/messages.ts'
+import type { Messages } from '../../shared/messages.ts'
 import { formatBytes } from '../../shared/file-utils.ts'
+import { useMessages } from '../i18n.tsx'
 
 export type TransferActionType =
   | 'pause'
@@ -42,25 +43,25 @@ function formatEta(seconds: number | null): string {
   return `${hrs}h ${mins % 60}m`
 }
 
-function statusLabel(item: TransferItemSnapshot): string {
+function statusLabel(item: TransferItemSnapshot, msg: Messages): string {
   if (item.status === 'active' && item.phase === 'verifying') {
-    return '正在校验完整性'
+    return msg.transfer.statusVerifying
   }
   switch (item.status) {
     case 'queued':
-      return MSG.transfer.statusQueued
+      return msg.transfer.statusQueued
     case 'active':
-      return MSG.transfer.statusActive
+      return msg.transfer.statusActive
     case 'paused':
-      return MSG.transfer.statusPaused
+      return msg.transfer.statusPaused
     case 'completed':
-      return MSG.transfer.statusCompleted
+      return msg.transfer.statusCompleted
     case 'skipped':
-      return MSG.transfer.statusSkipped
+      return msg.transfer.statusSkipped
     case 'error':
-      return MSG.transfer.statusError
+      return msg.transfer.statusError
     case 'cancelled':
-      return MSG.transfer.statusCancelled
+      return msg.transfer.statusCancelled
   }
 }
 
@@ -84,6 +85,7 @@ function matchesFilter(item: TransferItemSnapshot, filter: FilterKey): boolean {
 }
 
 export function TransferPanel({ snapshot, onAction }: TransferPanelProps) {
+  const msg = useMessages()
   const [filter, setFilter] = useState<FilterKey>('all')
 
   const filteredItems = useMemo(
@@ -109,14 +111,14 @@ export function TransferPanel({ snapshot, onAction }: TransferPanelProps) {
           class={`btn btn-sm ${filter === 'all' ? 'btn-active' : ''}`}
           onClick={() => setFilter('all')}
         >
-          全部 ({snapshot.items.length})
+          {msg.transfer.filterAll(snapshot.items.length)}
         </button>
         <button
           type="button"
           class={`btn btn-sm ${filter === 'active' ? 'btn-active' : ''}`}
           onClick={() => setFilter('active')}
         >
-          进行中 ({inProgressCount})
+          {msg.transfer.filterActive(inProgressCount)}
         </button>
         <button
           type="button"
@@ -124,14 +126,14 @@ export function TransferPanel({ snapshot, onAction }: TransferPanelProps) {
           style={snapshot.errorCount > 0 ? { color: 'var(--sftp-danger)' } : undefined}
           onClick={() => setFilter('error')}
         >
-          失败 ({snapshot.errorCount})
+          {msg.transfer.filterError(snapshot.errorCount)}
         </button>
         <button
           type="button"
           class={`btn btn-sm ${filter === 'completed' ? 'btn-active' : ''}`}
           onClick={() => setFilter('completed')}
         >
-          已结束 ({finishedCount})
+          {msg.transfer.filterCompleted(finishedCount)}
         </button>
 
         <div class="toolbar-spacer" />
@@ -142,7 +144,7 @@ export function TransferPanel({ snapshot, onAction }: TransferPanelProps) {
           disabled={!canPauseAll}
           onClick={() => onAction('pauseAll')}
         >
-          {MSG.transfer.pauseAll}
+          {msg.transfer.pauseAll}
         </button>
         <button
           type="button"
@@ -150,7 +152,7 @@ export function TransferPanel({ snapshot, onAction }: TransferPanelProps) {
           disabled={!canResumeAll}
           onClick={() => onAction('resumeAll')}
         >
-          {MSG.transfer.resumeAll}
+          {msg.transfer.resumeAll}
         </button>
         <button
           type="button"
@@ -158,13 +160,13 @@ export function TransferPanel({ snapshot, onAction }: TransferPanelProps) {
           disabled={!canClearCompleted}
           onClick={() => onAction('clearCompleted')}
         >
-          {MSG.transfer.clearCompleted}
+          {msg.transfer.clearCompleted}
         </button>
       </div>
 
       <div class="transfer-list">
         {filteredItems.length === 0 ? (
-          <div class="pane-empty">{MSG.transfer.empty}</div>
+          <div class="pane-empty">{msg.transfer.empty}</div>
         ) : (
           filteredItems.map((item) => {
             const isVerifying = item.status === 'active' && item.phase === 'verifying'
@@ -182,7 +184,7 @@ export function TransferPanel({ snapshot, onAction }: TransferPanelProps) {
               <div key={item.id} class={`transfer-item ${item.status === 'error' ? 'error' : ''}`}>
                 <div class="transfer-item-top">
                   <span class={`transfer-dir-tag ${item.direction}`}>
-                    {item.direction === 'upload' ? '↑ 上传' : '↓ 下载'}
+                    {item.direction === 'upload' ? msg.transfer.dirUpload : msg.transfer.dirDownload}
                   </span>
                   <span class="transfer-filename" title={`${item.sourcePath} → ${item.targetPath}`}>
                     {item.fileName}
@@ -195,7 +197,7 @@ export function TransferPanel({ snapshot, onAction }: TransferPanelProps) {
                       flexShrink: 0
                     }}
                   >
-                    {statusLabel(item)}
+                    {statusLabel(item, msg)}
                   </span>
                   {canPause && (
                     <button
@@ -203,7 +205,7 @@ export function TransferPanel({ snapshot, onAction }: TransferPanelProps) {
                       class="btn btn-sm"
                       onClick={() => onAction('pause', item.id)}
                     >
-                      {MSG.transfer.pause}
+                      {msg.transfer.pause}
                     </button>
                   )}
                   {canResume && (
@@ -212,7 +214,7 @@ export function TransferPanel({ snapshot, onAction }: TransferPanelProps) {
                       class="btn btn-sm"
                       onClick={() => onAction('resume', item.id)}
                     >
-                      {MSG.transfer.resume}
+                      {msg.transfer.resume}
                     </button>
                   )}
                   {canRetry && (
@@ -221,7 +223,7 @@ export function TransferPanel({ snapshot, onAction }: TransferPanelProps) {
                       class="btn btn-sm"
                       onClick={() => onAction('retry', item.id)}
                     >
-                      {MSG.transfer.retry}
+                      {msg.transfer.retry}
                     </button>
                   )}
                   {canCancel && (
@@ -230,7 +232,7 @@ export function TransferPanel({ snapshot, onAction }: TransferPanelProps) {
                       class="btn btn-sm btn-ghost"
                       onClick={() => onAction('cancel', item.id)}
                     >
-                      {MSG.transfer.cancel}
+                      {msg.transfer.cancel}
                     </button>
                   )}
                 </div>
@@ -248,13 +250,17 @@ export function TransferPanel({ snapshot, onAction }: TransferPanelProps) {
                     title={`${item.sourcePath} → ${item.targetPath}`}
                   >
                     {isVerifying
-                      ? `${item.hostName} · 已校验 ${formatBytes(verifiedBytes)} / ${formatBytes(verifyTotal)}`
+                      ? msg.transfer.verifiedProgress(
+                          item.hostName,
+                          formatBytes(verifiedBytes),
+                          formatBytes(verifyTotal)
+                        )
                       : `${item.hostName} · ${formatBytes(item.transferredBytes)} / ${formatBytes(item.totalBytes)}`}
                   </span>
                   <span style={{ flexShrink: 0 }}>
                     {pct}%
                     {isVerifying
-                      ? ' · 完整性校验'
+                      ? msg.transfer.integrityCheckTag
                       : item.status === 'active'
                         ? ` · ${formatSpeed(item.speedBps)} · ETA ${formatEta(item.etaSeconds)}`
                         : ''}
@@ -272,6 +278,7 @@ export function TransferPanel({ snapshot, onAction }: TransferPanelProps) {
 }
 
 export function TransferStrip({ snapshot, expanded, onToggle, onAction }: TransferStripProps) {
+  const msg = useMessages()
   const { totalPercent, totalSpeedBps, inProgressCount, verifyingCount, verifyPercent } = useMemo(() => {
     let totalBytes = 0
     let transferredBytes = 0
@@ -331,14 +338,14 @@ export function TransferStrip({ snapshot, expanded, onToggle, onAction }: Transf
             onToggle()
           }
         }}
-        title={expanded ? '点击折叠传输队列' : '点击展开传输队列'}
+        title={expanded ? msg.transfer.collapseDrawerTooltip : msg.transfer.expandDrawerTooltip}
       >
         <span style={{ fontWeight: 600 }}>
-          {expanded ? '▾' : '▸'} {MSG.transfer.title}
+          {expanded ? '▾' : '▸'} {msg.transfer.title}
         </span>
 
         {snapshot.items.length === 0 ? (
-          <span style={{ color: 'var(--sftp-text-muted)' }}>{MSG.transfer.empty}</span>
+          <span style={{ color: 'var(--sftp-text-muted)' }}>{msg.transfer.empty}</span>
         ) : (
           <>
             <div class="compact-progress-track">
@@ -347,14 +354,14 @@ export function TransferStrip({ snapshot, expanded, onToggle, onAction }: Transf
             <span style={{ fontFamily: 'var(--sftp-font-mono)' }}>{displayPercent}%</span>
             {inProgressCount > 0 && (
               <span style={{ color: 'var(--sftp-text-muted)' }}>
-                活动 {snapshot.activeCount}
+                {msg.transfer.stripActive(snapshot.activeCount)}
                 {verifyingCount > 0
                   ? allActiveVerifying
-                    ? `（校验中 ${verifyingCount}）`
-                    : `（校验中 ${verifyingCount} · ${verifyPercent}%）`
+                    ? msg.transfer.stripVerifyingAll(verifyingCount)
+                    : msg.transfer.stripVerifyingPartial(verifyingCount, verifyPercent)
                   : ''}
-                {snapshot.queuedCount > 0 ? ` / 排队 ${snapshot.queuedCount}` : ''}
-                {snapshot.pausedCount > 0 ? ` / 暂停 ${snapshot.pausedCount}` : ''}
+                {snapshot.queuedCount > 0 ? msg.transfer.stripQueued(snapshot.queuedCount) : ''}
+                {snapshot.pausedCount > 0 ? msg.transfer.stripPaused(snapshot.pausedCount) : ''}
               </span>
             )}
             {totalSpeedBps > 0 && (
@@ -364,21 +371,25 @@ export function TransferStrip({ snapshot, expanded, onToggle, onAction }: Transf
             )}
             {hasError && (
               <span style={{ color: 'var(--sftp-danger)', fontWeight: 600 }}>
-                失败 {snapshot.errorCount}
+                {msg.transfer.stripError(snapshot.errorCount)}
               </span>
             )}
             {inProgressCount === 0 && snapshot.completedCount > 0 && (
-              <span style={{ color: 'var(--sftp-success)' }}>成功 {snapshot.completedCount}</span>
+              <span style={{ color: 'var(--sftp-success)' }}>
+                {msg.transfer.stripCompleted(snapshot.completedCount)}
+              </span>
             )}
             {inProgressCount === 0 && snapshot.skippedCount > 0 && (
-              <span style={{ color: 'var(--sftp-text-muted)' }}>跳过 {snapshot.skippedCount}</span>
+              <span style={{ color: 'var(--sftp-text-muted)' }}>
+                {msg.transfer.stripSkipped(snapshot.skippedCount)}
+              </span>
             )}
           </>
         )}
 
         <div class="toolbar-spacer" />
         <span style={{ color: 'var(--sftp-text-dim)', fontSize: '11.5px' }}>
-          {expanded ? '折叠' : '展开'}
+          {expanded ? msg.transfer.collapse : msg.transfer.expand}
         </span>
       </div>
 

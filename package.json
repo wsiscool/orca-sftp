@@ -1,9 +1,9 @@
 {
   "name": "orca-sftp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "原生简体中文 Orca SFTP 文件管理插件，支持双栏/标签浏览、传输队列、现场同 IP 换机模式、快速编辑与实时日志追踪",
+  "description": "Bilingual (English / Simplified Chinese) SFTP file manager plugin for Orca IDE with dual-pane workspace, transfer queue, field device swap mode, quick editor, and live log tail",
   "license": "MIT",
   "scripts": {
     "build": "node scripts/build.mjs",

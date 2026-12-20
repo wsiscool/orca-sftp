@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { FileEntry } from '../../shared/types.ts'
 import { formatModeOctal, parseOctalMode } from '../../shared/file-utils.ts'
+import { useMessages } from '../i18n.tsx'
 
 export interface PromptInputModalProps {
   title: string
@@ -18,11 +19,13 @@ export function PromptInputModal({
   label,
   initialValue = '',
   placeholder,
-  confirmLabel = '确定',
+  confirmLabel,
   busy = false,
   onConfirm,
   onCancel
 }: PromptInputModalProps) {
+  const msg = useMessages()
+  const resolvedConfirmLabel = confirmLabel ?? msg.common.confirm
   const [value, setValue] = useState(initialValue)
   const [error, setError] = useState<string | null>(null)
 
@@ -31,11 +34,11 @@ export function PromptInputModal({
     if (busy) return
     const trimmed = value.trim()
     if (!trimmed) {
-      setError('名称不能为空')
+      setError(msg.modals.promptEmptyName)
       return
     }
     if (trimmed.includes('/') || trimmed.includes('\\') || trimmed === '.' || trimmed === '..') {
-      setError('名称不能包含路径分隔符或相对路径符号')
+      setError(msg.modals.promptInvalidName)
       return
     }
     setError(null)
@@ -70,10 +73,10 @@ export function PromptInputModal({
         </div>
         <div class="modal-footer">
           <button type="button" class="btn" onClick={onCancel} disabled={busy}>
-            取消
+            {msg.common.cancel}
           </button>
           <button type="submit" class="btn btn-primary" disabled={busy}>
-            {busy ? '处理中...' : confirmLabel}
+            {busy ? msg.common.processing : resolvedConfirmLabel}
           </button>
         </div>
       </form>
@@ -98,6 +101,7 @@ export function DeleteConfirmModal({
   onConfirm,
   onCancel
 }: DeleteConfirmModalProps) {
+  const msg = useMessages()
   const hasDir = entries.some((item) => item.isDirectory)
 
   useEffect(() => {
@@ -122,16 +126,15 @@ export function DeleteConfirmModal({
       <div class="modal-card">
         <div class="modal-header">
           <h3 class="modal-title" style={{ color: 'var(--sftp-danger)' }}>
-            确认删除（{sideLabel}）
+            {msg.modals.deleteTitle(sideLabel)}
           </h3>
-          <button type="button" class="btn btn-ghost btn-icon" onClick={onCancel} title="关闭 (ESC)">
+          <button type="button" class="btn btn-ghost btn-icon" onClick={onCancel} title={msg.common.closeEsc}>
             ✕
           </button>
         </div>
         <div class="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div style={{ fontSize: '12.5px' }}>
-            即将永久删除以下 <strong>{entries.length}</strong> 个项目，此操作不可撤销：
-            {hasDir ? '（包含文件夹，将递归删除其全部子内容）' : ''}
+            {msg.modals.deleteWarning(entries.length, hasDir)}
           </div>
           <div class="conflict-list">
             {entries.slice(0, 20).map((item) => (
@@ -144,22 +147,22 @@ export function DeleteConfirmModal({
             ))}
             {entries.length > 20 && (
               <div style={{ fontSize: '12px', color: 'var(--sftp-text-muted)' }}>
-                ...以及其余 {entries.length - 20} 项
+                {msg.modals.deleteMoreItems(entries.length - 20)}
               </div>
             )}
           </div>
           {error && (
             <div style={{ fontSize: '12px', color: 'var(--sftp-danger)', lineHeight: '1.5' }}>
-              删除失败：{error}
+              {msg.modals.deleteFailed(error)}
             </div>
           )}
         </div>
         <div class="modal-footer">
           <button type="button" class="btn" onClick={onCancel}>
-            {busy ? '关闭窗口' : '取消'}
+            {busy ? msg.modals.closeWindow : msg.common.cancel}
           </button>
           <button type="button" class="btn btn-danger" onClick={onConfirm} disabled={busy}>
-            {busy ? '删除中...' : '确认删除'}
+            {busy ? msg.common.deleting : msg.modals.confirmDelete}
           </button>
         </div>
       </div>
@@ -185,6 +188,7 @@ function formatRwxPreview(input: string): string | null {
 }
 
 export function ChmodModal({ entry, busy = false, onConfirm, onCancel }: ChmodModalProps) {
+  const msg = useMessages()
   const initial = entry.mode !== undefined ? formatModeOctal(entry.mode) : '644'
   const [mode, setMode] = useState(initial === '-' ? '644' : initial)
   const [error, setError] = useState<string | null>(null)
@@ -206,7 +210,7 @@ export function ChmodModal({ entry, busy = false, onConfirm, onCancel }: ChmodMo
     <div class="modal-backdrop" role="dialog" aria-modal="true">
       <form class="modal-card" onSubmit={handleSubmit}>
         <div class="modal-header">
-          <h3 class="modal-title">修改权限 (chmod)</h3>
+          <h3 class="modal-title">{msg.modals.chmodTitle}</h3>
           <button type="button" class="btn btn-ghost btn-icon" onClick={onCancel} disabled={busy}>
             ✕
           </button>
@@ -214,7 +218,7 @@ export function ChmodModal({ entry, busy = false, onConfirm, onCancel }: ChmodMo
         <div class="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <div class="fp-box">{entry.path}</div>
           <div class="form-field">
-            <label class="form-label">八进制权限模式（如 644、755、0600）</label>
+            <label class="form-label">{msg.modals.chmodModeLabel}</label>
             <input
               type="text"
               class="input"
@@ -227,7 +231,7 @@ export function ChmodModal({ entry, busy = false, onConfirm, onCancel }: ChmodMo
               }}
             />
             <div style={{ fontSize: '12px', color: 'var(--sftp-text-muted)', fontFamily: 'var(--sftp-font-mono)' }}>
-              权限预览：{preview ?? '格式无效'}
+              {msg.modals.chmodPreview(preview)}
             </div>
             {error && <span style={{ fontSize: '12px', color: 'var(--sftp-danger)' }}>{error}</span>}
             <div class="chmod-presets">
@@ -249,10 +253,10 @@ export function ChmodModal({ entry, busy = false, onConfirm, onCancel }: ChmodMo
         </div>
         <div class="modal-footer">
           <button type="button" class="btn" onClick={onCancel} disabled={busy}>
-            取消
+            {msg.common.cancel}
           </button>
           <button type="submit" class="btn btn-primary" disabled={busy || !preview}>
-            {busy ? '应用中...' : '应用权限'}
+            {busy ? msg.modals.chmodApplying : msg.modals.chmodApply}
           </button>
         </div>
       </form>
@@ -277,6 +281,7 @@ export function PasswordPromptModal({
   onConfirm,
   onCancel
 }: PasswordPromptModalProps) {
+  const msg = useMessages()
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(true)
@@ -291,14 +296,14 @@ export function PasswordPromptModal({
     <div class="modal-backdrop" role="dialog" aria-modal="true">
       <form class="modal-card" onSubmit={handleSubmit}>
         <div class="modal-header">
-          <h3 class="modal-title">输入 SSH 登录密码</h3>
+          <h3 class="modal-title">{msg.modals.passwordPromptTitle}</h3>
           <button type="button" class="btn btn-ghost btn-icon" onClick={onCancel} disabled={busy}>
             ✕
           </button>
         </div>
         <div class="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <div style={{ fontSize: '12px', color: 'var(--sftp-text-muted)' }}>
-            正在连接 <strong>{hostName}</strong>（<span style={{ fontFamily: 'var(--sftp-font-mono)' }}>{targetLabel}</span>）
+            {msg.modals.passwordPromptConnecting(hostName, targetLabel)}
           </div>
           {errorHint && (
             <div style={{ fontSize: '12px', color: 'var(--sftp-danger)', lineHeight: '1.5' }}>
@@ -306,13 +311,13 @@ export function PasswordPromptModal({
             </div>
           )}
           <div class="form-field">
-            <label class="form-label">密码</label>
+            <label class="form-label">{msg.modals.passwordLabel}</label>
             <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
               <input
                 type={showPassword ? 'text' : 'password'}
                 class="input"
                 style={{ flex: 1 }}
-                placeholder="请输入 SSH 密码"
+                placeholder={msg.modals.passwordPlaceholder}
                 value={password}
                 autoFocus
                 onInput={(e) => setPassword(e.currentTarget.value)}
@@ -321,9 +326,9 @@ export function PasswordPromptModal({
                 type="button"
                 class="btn btn-sm"
                 onClick={() => setShowPassword((prev) => !prev)}
-                title={showPassword ? '隐藏密码' : '显示密码'}
+                title={showPassword ? msg.modals.hidePassword : msg.modals.showPassword}
               >
-                {showPassword ? '隐藏' : '显示'}
+                {showPassword ? msg.common.hide : msg.common.show}
               </button>
             </div>
           </div>
@@ -333,15 +338,15 @@ export function PasswordPromptModal({
               checked={remember}
               onChange={(e) => setRemember(e.currentTarget.checked)}
             />
-            <span>安全记住密码（保存到系统加密凭据库）</span>
+            <span>{msg.modals.rememberPassword}</span>
           </label>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn" onClick={onCancel} disabled={busy}>
-            取消
+            {msg.common.cancel}
           </button>
           <button type="submit" class="btn btn-primary" disabled={busy || !password}>
-            {busy ? '连接中...' : '确定并连接'}
+            {busy ? msg.host.connecting : msg.modals.confirmAndConnect}
           </button>
         </div>
       </form>

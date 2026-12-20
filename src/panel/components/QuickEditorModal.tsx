@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { EditorFilePayload, LineEnding } from '../../shared/types.ts'
-import { MSG } from '../../shared/messages.ts'
 import { formatBytes } from '../../shared/file-utils.ts'
+import { useMessages } from '../i18n.tsx'
 
 export interface QuickEditorModalProps {
   file: EditorFilePayload
@@ -17,31 +17,40 @@ export interface QuickEditorModalProps {
 type EditorConflictKind = 'modified' | 'deleted' | 'too-large'
 
 function detectConflictKind(message: string): EditorConflictKind {
-  if (message.includes('删除或移动')) return 'deleted'
-  if (message.includes('超过可校验大小上限')) return 'too-large'
+  if (message.includes('删除或移动') || message.includes('deleted or moved')) return 'deleted'
+  if (message.includes('超过可校验大小上限') || message.includes('verification size limit')) return 'too-large'
   return 'modified'
 }
 
 export function QuickEditorModal({ file, onSave, onReload, onClose }: QuickEditorModalProps) {
+  const msg = useMessages()
   const [content, setContent] = useState(file.content)
   const [savedContent, setSavedContent] = useState(file.content)
   const [lineEnding, setLineEnding] = useState<LineEnding>(file.lineEnding)
   const [savedLineEnding, setSavedLineEnding] = useState<LineEnding>(file.lineEnding)
   const [currentHash, setCurrentHash] = useState<string>(file.contentHash)
   const [saving, setSaving] = useState(false)
-  const [statusText, setStatusText] = useState<string>('')
+  const [statusKey, setStatusKey] = useState<'none' | 'saving' | 'saved' | 'reloaded'>('none')
   const [errorText, setErrorText] = useState<string | null>(null)
   const [conflictKind, setConflictKind] = useState<EditorConflictKind | null>(null)
   const [confirmingClose, setConfirmingClose] = useState(false)
 
   const dirty = content !== savedContent || lineEnding !== savedLineEnding
+  const statusText =
+    statusKey === 'saving'
+      ? msg.editor.saving
+      : statusKey === 'saved'
+        ? msg.editor.saved
+        : statusKey === 'reloaded'
+          ? msg.editor.reloaded
+          : ''
 
   const handleSave = async (mode: 'normal' | 'force' | 'recreate' = 'normal') => {
     if (saving) return
     setSaving(true)
     setErrorText(null)
     setConflictKind(null)
-    setStatusText(MSG.editor.saving)
+    setStatusKey('saving')
     try {
       const res = await onSave(content, lineEnding, {
         expectedHash: currentHash,
@@ -51,15 +60,15 @@ export function QuickEditorModal({ file, onSave, onReload, onClose }: QuickEdito
       setSavedContent(content)
       setSavedLineEnding(lineEnding)
       setCurrentHash(res.contentHash)
-      setStatusText(MSG.editor.saved)
+      setStatusKey('saved')
       setConfirmingClose(false)
     } catch (err) {
-      setStatusText('')
-      const msg = err instanceof Error ? err.message : String(err)
-      if (msg.includes('EDITOR_CONFLICT:')) {
-        setConflictKind(detectConflictKind(msg))
+      setStatusKey('none')
+      const errMsg = err instanceof Error ? err.message : String(err)
+      if (errMsg.includes('EDITOR_CONFLICT:')) {
+        setConflictKind(detectConflictKind(errMsg))
       } else {
-        setErrorText(msg)
+        setErrorText(errMsg)
       }
     } finally {
       setSaving(false)
@@ -78,7 +87,7 @@ export function QuickEditorModal({ file, onSave, onReload, onClose }: QuickEdito
       setSavedLineEnding(fresh.lineEnding)
       setCurrentHash(fresh.contentHash)
       setConflictKind(null)
-      setStatusText('已重新加载最新内容')
+      setStatusKey('reloaded')
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : String(err))
     } finally {
@@ -118,11 +127,11 @@ export function QuickEditorModal({ file, onSave, onReload, onClose }: QuickEdito
         <div class="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
             <h3 class="modal-title" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {MSG.editor.title}：{file.name}
+              {msg.editor.title}: {file.name}
             </h3>
-            {dirty && <span class="unsaved-dot" title={MSG.editor.unsaved} />}
+            {dirty && <span class="unsaved-dot" title={msg.editor.unsaved} />}
             <span style={{ fontSize: '11.5px', color: 'var(--sftp-text-muted)' }}>
-              {dirty ? MSG.editor.unsaved : statusText}
+              {dirty ? msg.editor.unsaved : statusText}
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -131,15 +140,15 @@ export function QuickEditorModal({ file, onSave, onReload, onClose }: QuickEdito
               style={{ height: '24px', fontSize: '11.5px' }}
               value={lineEnding}
               onChange={(e) => setLineEnding((e.currentTarget.value as LineEnding) || 'lf')}
-              title="换行符"
+              title={msg.editor.lineEndingTooltip}
             >
               <option value="lf">LF</option>
               <option value="crlf">CRLF</option>
             </select>
             <button type="button" class="btn btn-primary btn-sm" onClick={() => void handleSave('normal')} disabled={saving}>
-              {saving ? MSG.editor.saving : MSG.editor.save}
+              {saving ? msg.editor.saving : msg.editor.save}
             </button>
-            <button type="button" class="btn btn-ghost btn-icon" onClick={requestClose} title="关闭">
+            <button type="button" class="btn btn-ghost btn-icon" onClick={requestClose} title={msg.common.close}>
               ✕
             </button>
           </div>
@@ -159,7 +168,7 @@ export function QuickEditorModal({ file, onSave, onReload, onClose }: QuickEdito
         >
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{file.path}</span>
           <span style={{ flexShrink: 0 }}>
-            {file.side === 'local' ? '本地' : '远程'} · {formatBytes(file.size)}
+            {file.side === 'local' ? msg.common.local : msg.common.remote} · {formatBytes(file.size)}
           </span>
         </div>
 
@@ -167,19 +176,19 @@ export function QuickEditorModal({ file, onSave, onReload, onClose }: QuickEdito
           <div class="inline-confirm-bar">
             <span>
               {conflictKind === 'deleted'
-                ? '目标文件在编辑期间已被删除或移动，是否按当前内容重新创建？'
+                ? msg.editor.conflictDeleted
                 : conflictKind === 'too-large'
-                  ? '目标文件已发生变化且超过可校验大小上限，无法自动核对差异。'
-                  : '目标文件在编辑期间已被其他程序修改，直接保存将覆盖他人更改。'}
+                  ? msg.editor.conflictTooLarge
+                  : msg.editor.conflictModified}
             </span>
             <div style={{ display: 'flex', gap: '6px' }}>
               {conflictKind === 'deleted' ? (
                 <button type="button" class="btn btn-sm" disabled={saving} onClick={() => setConflictKind(null)}>
-                  取消
+                  {msg.common.cancel}
                 </button>
               ) : (
                 <button type="button" class="btn btn-sm" disabled={saving} onClick={() => void handleReload()}>
-                  {conflictKind === 'too-large' ? '尝试重新加载' : '重新加载最新内容'}
+                  {conflictKind === 'too-large' ? msg.editor.tryReload : msg.editor.reloadLatest}
                 </button>
               )}
               <button
@@ -188,7 +197,7 @@ export function QuickEditorModal({ file, onSave, onReload, onClose }: QuickEdito
                 disabled={saving}
                 onClick={() => void handleSave(conflictKind === 'deleted' ? 'recreate' : 'force')}
               >
-                {conflictKind === 'deleted' ? '重新创建文件' : '仍然覆盖保存'}
+                {conflictKind === 'deleted' ? msg.editor.recreateFile : msg.editor.overwriteAnyway}
               </button>
             </div>
           </div>
@@ -196,13 +205,13 @@ export function QuickEditorModal({ file, onSave, onReload, onClose }: QuickEdito
 
         {confirmingClose && (
           <div class="inline-confirm-bar">
-            <span>{MSG.editor.closeConfirm}</span>
+            <span>{msg.editor.closeConfirm}</span>
             <div style={{ display: 'flex', gap: '6px' }}>
               <button type="button" class="btn btn-sm" onClick={() => setConfirmingClose(false)}>
-                继续编辑
+                {msg.editor.continueEditing}
               </button>
               <button type="button" class="btn btn-danger btn-sm" onClick={onClose}>
-                放弃并关闭
+                {msg.editor.discardAndClose}
               </button>
             </div>
           </div>
@@ -212,7 +221,7 @@ export function QuickEditorModal({ file, onSave, onReload, onClose }: QuickEdito
           <div class="pane-error">
             <span>{errorText}</span>
             <button type="button" class="btn btn-ghost btn-sm" onClick={() => setErrorText(null)}>
-              关闭
+              {msg.common.close}
             </button>
           </div>
         )}
@@ -224,7 +233,7 @@ export function QuickEditorModal({ file, onSave, onReload, onClose }: QuickEdito
             spellcheck={false}
             onInput={(e) => {
               setContent(e.currentTarget.value)
-              setStatusText('')
+              setStatusKey('none')
             }}
             onKeyDown={(e) => {
               if (e.key === 'Tab') {

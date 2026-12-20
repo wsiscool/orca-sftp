@@ -172,12 +172,12 @@ export async function deleteLocal(paths: string[]): Promise<number> {
   let deleted = 0
   for (const p of paths) {
     if (!p || !p.trim()) {
-      throw new Error('拒绝删除空路径')
+      throw new Error(MSG.errors.emptyLocalDeletePath)
     }
     const resolved = resolveLocalPath(p)
     const root = path.parse(resolved).root
     if (resolved === root) {
-      throw new Error(`禁止删除磁盘根目录：${resolved}`)
+      throw new Error(MSG.errors.deleteLocalRootForbidden(resolved))
     }
     await fs.promises.rm(resolved, { recursive: true, force: false })
     deleted += 1
@@ -222,40 +222,40 @@ async function verifyLocalTargetVersion(
   resolved: string,
   expectedHash: string,
   maxCheckKB: number,
-  stageLabel: '编辑期间' | '保存期间'
+  stage: 'editing' | 'saving'
 ): Promise<void> {
   let st: fs.Stats
   try {
     st = await fs.promises.stat(resolved)
   } catch (err) {
     if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
-      throw new Error(`EDITOR_CONFLICT:文件在${stageLabel}已被删除或移动，请确认是否重新创建`)
+      throw new Error(MSG.errors.editorConflictDeleted(false, stage))
     }
     throw err
   }
   const maxCheckBytes = maxCheckKB * 1024
   if (st.size > maxCheckBytes) {
-    throw new Error('EDITOR_CONFLICT:文件已发生变化且超过可校验大小上限，请重新加载或确认覆盖')
+    throw new Error(MSG.errors.editorConflictTooLarge(false))
   }
   let currentBuf: Buffer
   try {
     currentBuf = await fs.promises.readFile(resolved)
   } catch (err) {
     if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
-      throw new Error(`EDITOR_CONFLICT:文件在${stageLabel}已被删除或移动，请确认是否重新创建`)
+      throw new Error(MSG.errors.editorConflictDeleted(false, stage))
     }
     throw err
   }
   const currentHash = crypto.createHash('sha256').update(currentBuf).digest('hex')
   if (currentHash !== expectedHash) {
-    throw new Error(`EDITOR_CONFLICT:文件在${stageLabel}已被外部程序修改`)
+    throw new Error(MSG.errors.editorConflictModified(false, stage))
   }
 }
 
 async function assertLocalTargetAbsent(resolved: string): Promise<void> {
   try {
     await fs.promises.lstat(resolved)
-    throw new Error('EDITOR_CONFLICT:目标文件已被其他程序重新创建，请重新加载或确认覆盖')
+    throw new Error(MSG.errors.editorConflictRecreated(false))
   } catch (err) {
     if ((err as Error)?.message?.startsWith('EDITOR_CONFLICT:')) throw err
     if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return
@@ -303,7 +303,7 @@ export async function writeLocalText(
   if (isRecreate) {
     await assertLocalTargetAbsent(resolved)
   } else if (options?.expectedHash && !options.force) {
-    await verifyLocalTargetVersion(resolved, options.expectedHash, maxCheckKB, '编辑期间')
+    await verifyLocalTargetVersion(resolved, options.expectedHash, maxCheckKB, 'editing')
   }
 
   const normalized = applyLineEnding(content, lineEnding)
@@ -324,7 +324,7 @@ export async function writeLocalText(
       } catch (linkErr) {
         const code = (linkErr as NodeJS.ErrnoException)?.code
         if (code === 'EEXIST') {
-          throw new Error('EDITOR_CONFLICT:目标文件已被其他程序重新创建，请重新加载或确认覆盖')
+          throw new Error(MSG.errors.editorConflictRecreated(false))
         }
         // R11-01：文件系统不支持硬链接时，降级仍使用 open('wx') 排他创建，杜绝 rename 竞态覆盖
         if (code === 'EPERM' || code === 'EXDEV' || code === 'ENOTSUP' || code === 'EOPNOTSUPP') {
@@ -332,7 +332,7 @@ export async function writeLocalText(
             await writeExclusiveFile(resolved, buffer)
           } catch (wxErr) {
             if ((wxErr as NodeJS.ErrnoException)?.code === 'EEXIST') {
-              throw new Error('EDITOR_CONFLICT:目标文件已被其他程序重新创建，请重新加载或确认覆盖')
+              throw new Error(MSG.errors.editorConflictRecreated(false))
             }
             throw wxErr
           }
@@ -347,7 +347,7 @@ export async function writeLocalText(
     } else {
       // R8-02：提交替换前再次检查原文件版本，缩小并发修改或删除的竞态窗口
       if (options?.expectedHash && !options.force) {
-        await verifyLocalTargetVersion(resolved, options.expectedHash, maxCheckKB, '保存期间')
+        await verifyLocalTargetVersion(resolved, options.expectedHash, maxCheckKB, 'saving')
       }
       await fs.promises.rename(tmpPath, resolved)
       tmpOwned = false
@@ -452,7 +452,7 @@ export async function startLocalTail(
         } catch (err) {
           const code = (err as NodeJS.ErrnoException)?.code
           cleanup()
-          onEnd(code === 'ENOENT' ? '文件已被删除或移动' : (err as Error)?.message)
+          onEnd(code === 'ENOENT' ? MSG.errors.localFileDeletedOrMoved : (err as Error)?.message)
           break
         }
 

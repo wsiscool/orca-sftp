@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { MSG } from '../../shared/messages.ts'
+import { useMessages } from '../i18n.tsx'
 
 export interface LogTailModalProps {
   title: string
@@ -22,6 +22,7 @@ export function LogTailModal({
   onStop,
   onClose
 }: LogTailModalProps) {
+  const msg = useMessages()
   const [filterText, setFilterText] = useState('')
   const [autoScroll, setAutoScroll] = useState(true)
   const [wrapLines, setWrapLines] = useState(true)
@@ -57,14 +58,14 @@ export function LogTailModal({
         <div class="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
             <h3 class="modal-title" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {MSG.tail.title}：{title}
+              {msg.tail.title}: {title}
             </h3>
             <span class="status-pill">
               <span class={`status-dot ${running ? 'connected' : 'disconnected'}`} />
-              {running ? MSG.tail.running : MSG.tail.stopped}
+              {running ? msg.tail.running : msg.tail.stopped}
             </span>
           </div>
-          <button type="button" class="btn btn-ghost btn-icon" onClick={onClose} title="关闭并停止追踪">
+          <button type="button" class="btn btn-ghost btn-icon" onClick={onClose} title={msg.tail.closeAndStop}>
             ✕
           </button>
         </div>
@@ -74,7 +75,7 @@ export function LogTailModal({
             type="text"
             class="input filter-input"
             style={{ maxWidth: '240px' }}
-            placeholder={MSG.tail.filterPlaceholder}
+            placeholder={msg.tail.filterPlaceholder}
             value={filterText}
             onInput={(e) => setFilterText(e.currentTarget.value)}
           />
@@ -83,25 +84,25 @@ export function LogTailModal({
             class={`btn btn-sm ${autoScroll ? 'btn-active' : ''}`}
             onClick={() => setAutoScroll((v) => !v)}
           >
-            {autoScroll ? MSG.tail.pauseScroll : MSG.tail.resumeScroll}
+            {autoScroll ? msg.tail.pauseScroll : msg.tail.resumeScroll}
           </button>
           <button
             type="button"
             class={`btn btn-sm ${wrapLines ? 'btn-active' : ''}`}
             onClick={() => setWrapLines((v) => !v)}
           >
-            {MSG.tail.wrapLines}
+            {msg.tail.wrapLines}
           </button>
           <button type="button" class="btn btn-sm" onClick={onClear}>
-            {MSG.tail.clear}
+            {msg.tail.clear}
           </button>
           {running && (
             <button type="button" class="btn btn-danger btn-sm" onClick={onStop}>
-              {MSG.tail.stop}
+              {msg.tail.stop}
             </button>
           )}
           <span style={{ marginLeft: 'auto', fontSize: '11.5px', color: 'var(--sftp-text-muted)' }}>
-            共 {filteredLines.length} / {lines.length} 行
+            {msg.tail.lineCount(filteredLines.length, lines.length)}
           </span>
         </div>
 
@@ -123,7 +124,7 @@ export function LogTailModal({
 
         <div ref={viewportRef} class={`log-viewport ${wrapLines ? 'wrap' : ''}`}>
           {filteredLines.length === 0 ? (
-            <div style={{ color: '#64748b' }}>暂无匹配日志输出...</div>
+            <div style={{ color: '#64748b' }}>{msg.tail.noMatchingLines}</div>
           ) : (
             filteredLines.map((line, idx) => (
               <div class="log-line" key={idx}>

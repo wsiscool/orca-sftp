@@ -6,7 +6,7 @@ import type {
   HostStatusSnapshot,
   SaveHostInput
 } from '../../shared/types.ts'
-import { MSG } from '../../shared/messages.ts'
+import { useMessages } from '../i18n.tsx'
 
 export interface HostManagerModalProps {
   hosts: HostProfile[]
@@ -76,12 +76,6 @@ function formFromHost(host: HostProfile): HostFormState {
   }
 }
 
-const GROUP_ORDER: Array<{ source: HostSource; title: string }> = [
-  { source: 'orca', title: MSG.host.sourceOrca },
-  { source: 'ssh-config', title: MSG.host.sourceSshConfig },
-  { source: 'manual', title: MSG.host.sourceManual }
-]
-
 export function HostManagerModal({
   hosts,
   hostStates,
@@ -94,6 +88,12 @@ export function HostManagerModal({
   onRefresh,
   onClose
 }: HostManagerModalProps) {
+  const msg = useMessages()
+  const groupOrder: Array<{ source: HostSource; title: string }> = [
+    { source: 'orca', title: msg.host.sourceOrca },
+    { source: 'ssh-config', title: msg.host.sourceSshConfig },
+    { source: 'manual', title: msg.host.sourceManual }
+  ]
   const [selectedId, setSelectedId] = useState<string | null>(activeHostId)
   const [mode, setMode] = useState<'create' | 'edit' | 'view'>('create')
   const [form, setForm] = useState<HostFormState>(() => createEmptyForm())
@@ -192,19 +192,19 @@ export function HostManagerModal({
     const portNum = Number.parseInt(form.port.trim() || '22', 10)
 
     if (!name) {
-      setError('请填写连接名称')
+      setError(msg.host.errNameRequired)
       return
     }
     if (!hostname) {
-      setError('请填写主机地址（IP 或域名）')
+      setError(msg.host.errHostnameRequired)
       return
     }
     if (!username) {
-      setError('请填写登录用户名')
+      setError(msg.host.errUsernameRequired)
       return
     }
     if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
-      setError('端口号必须为 1-65535 之间的整数')
+      setError(msg.host.errInvalidPort)
       return
     }
 
@@ -268,9 +268,9 @@ export function HostManagerModal({
 
   const renderStatusText = (hostId: string) => {
     const state = hostStates[hostId]?.state ?? 'disconnected'
-    if (state === 'connected') return MSG.host.connected
-    if (state === 'connecting') return MSG.host.connecting
-    return MSG.host.disconnected
+    if (state === 'connected') return msg.host.connected
+    if (state === 'connecting') return msg.host.connecting
+    return msg.host.disconnected
   }
 
   return (
@@ -278,15 +278,15 @@ export function HostManagerModal({
       <div class="modal-card wide">
         <div class="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <h3 class="modal-title">{MSG.host.manageHosts}</h3>
+            <h3 class="modal-title">{msg.host.manageHosts}</h3>
             <button type="button" class="btn btn-sm" onClick={onRefresh} disabled={busy || saving}>
-              {MSG.host.refreshHosts}
+              {msg.host.refreshHosts}
             </button>
             <button type="button" class="btn btn-primary btn-sm" onClick={startCreate} disabled={busy || saving}>
-              + {MSG.host.addHost}
+              + {msg.host.addHost}
             </button>
           </div>
-          <button type="button" class="btn btn-ghost btn-icon" onClick={onClose} title="关闭">
+          <button type="button" class="btn btn-ghost btn-icon" onClick={onClose} title={msg.common.close}>
             ✕
           </button>
         </div>
@@ -295,7 +295,7 @@ export function HostManagerModal({
           <div class="host-manager-layout">
             {/* 左侧：按来源分组的主机列表 */}
             <div class="host-list-col">
-              {GROUP_ORDER.map(({ source, title }) => {
+              {groupOrder.map(({ source, title }) => {
                 const group = groupedHosts[source]
                 if (group.length === 0) return null
                 return (
@@ -321,7 +321,7 @@ export function HostManagerModal({
                               </span>
                               {host.ignoreHostKeyMismatch && (
                                 <span class="badge-warning-strong" style={{ fontSize: '10px', padding: '0 5px' }}>
-                                  跳过指纹
+                                  {msg.host.skippedFingerprintShort}
                                 </span>
                               )}
                             </div>
@@ -340,7 +340,7 @@ export function HostManagerModal({
                                 onClick={() => onDisconnect(host.id)}
                                 disabled={busy}
                               >
-                                {MSG.host.disconnect}
+                                {msg.host.disconnect}
                               </button>
                             ) : (
                               <button
@@ -349,7 +349,7 @@ export function HostManagerModal({
                                 onClick={() => onConnect(host.id)}
                                 disabled={busy || state === 'connecting'}
                               >
-                                {state === 'connecting' ? MSG.host.connecting : MSG.host.connect}
+                                {state === 'connecting' ? msg.host.connecting : msg.host.connect}
                               </button>
                             )}
                           </div>
@@ -362,9 +362,9 @@ export function HostManagerModal({
 
               {hosts.length === 0 && (
                 <div class="pane-empty" style={{ padding: '24px 8px' }}>
-                  <span>暂无可用主机</span>
+                  <span>{msg.host.noHosts}</span>
                   <span style={{ fontSize: '11.5px', color: 'var(--sftp-text-dim)' }}>
-                    点击上方「{MSG.host.addHost}」手动添加连接
+                    {msg.host.noHostsHint}
                   </span>
                 </div>
               )}
@@ -382,17 +382,34 @@ export function HostManagerModal({
                     </span>
                   </div>
                   <div class="fp-box" style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <div>来源：{selectedHost.source === 'orca' ? MSG.host.sourceOrca : MSG.host.sourceSshConfig}</div>
                     <div>
-                      地址：{selectedHost.username}@{selectedHost.hostname}:{selectedHost.port}
+                      {msg.host.fieldSource}:{' '}
+                      {selectedHost.source === 'orca' ? msg.host.sourceOrca : msg.host.sourceSshConfig}
                     </div>
-                    <div>认证方式：{selectedHost.authType}</div>
-                    {selectedHost.identityFile && <div>私钥路径：{selectedHost.identityFile}</div>}
-                    {selectedHost.proxyJump && <div>跳板机 (ProxyJump)：{selectedHost.proxyJump}</div>}
-                    {selectedHost.defaultRemotePath && <div>默认目录：{selectedHost.defaultRemotePath}</div>}
+                    <div>
+                      {msg.host.fieldAddress}: {selectedHost.username}@{selectedHost.hostname}:{selectedHost.port}
+                    </div>
+                    <div>
+                      {msg.host.fieldAuthType}: {selectedHost.authType}
+                    </div>
+                    {selectedHost.identityFile && (
+                      <div>
+                        {msg.host.fieldIdentityFile}: {selectedHost.identityFile}
+                      </div>
+                    )}
+                    {selectedHost.proxyJump && (
+                      <div>
+                        {msg.host.fieldProxyJump}: {selectedHost.proxyJump}
+                      </div>
+                    )}
+                    {selectedHost.defaultRemotePath && (
+                      <div>
+                        {msg.host.fieldDefaultRemotePath}: {selectedHost.defaultRemotePath}
+                      </div>
+                    )}
                   </div>
                   <div style={{ fontSize: '12px', color: 'var(--sftp-text-muted)' }}>
-                    此主机由外部来源自动发现，为只读配置。如需自定义指纹策略、独立端口或认证凭据，可新增一条手动配置。
+                    {msg.host.readOnlyHint}
                   </div>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     <button
@@ -404,12 +421,12 @@ export function HostManagerModal({
                         setForm({
                           ...formFromHost(selectedHost),
                           id: undefined,
-                          name: `${selectedHost.name} (自定义)`,
+                          name: `${selectedHost.name} ${msg.host.customSuffix}`,
                           hasSecret: false
                         })
                       }}
                     >
-                      基于此主机新建手动配置
+                      {msg.host.cloneToManual}
                     </button>
                   </div>
                 </div>
@@ -417,19 +434,21 @@ export function HostManagerModal({
                 <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <strong style={{ fontSize: '13.5px' }}>
-                      {mode === 'edit' ? MSG.host.editHost : MSG.host.addHost}
+                      {mode === 'edit' ? msg.host.editHost : msg.host.addHost}
                     </strong>
                     {mode === 'edit' && form.id && (
                       confirmDeleteId === form.id ? (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontSize: '12px', color: 'var(--sftp-danger)' }}>确认删除？</span>
+                          <span style={{ fontSize: '12px', color: 'var(--sftp-danger)' }}>
+                            {msg.host.confirmDeleteInline}
+                          </span>
                           <button
                             type="button"
                             class="btn btn-danger btn-sm"
                             onClick={() => handleDelete(form.id!)}
                             disabled={deletingId === form.id}
                           >
-                            {deletingId === form.id ? '删除中...' : '确认'}
+                            {deletingId === form.id ? msg.common.deleting : msg.common.confirm}
                           </button>
                           <button
                             type="button"
@@ -437,7 +456,7 @@ export function HostManagerModal({
                             onClick={() => setConfirmDeleteId(null)}
                             disabled={deletingId === form.id}
                           >
-                            取消
+                            {msg.common.cancel}
                           </button>
                         </div>
                       ) : (
@@ -447,7 +466,7 @@ export function HostManagerModal({
                           onClick={() => setConfirmDeleteId(form.id!)}
                           disabled={saving || busy}
                         >
-                          {MSG.host.deleteHost}
+                          {msg.host.deleteHost}
                         </button>
                       )
                     )}
@@ -464,18 +483,18 @@ export function HostManagerModal({
 
                   <div class="form-grid">
                     <div class="form-field full">
-                      <label class="form-label">连接名称 *</label>
+                      <label class="form-label">{msg.host.labelName}</label>
                       <input
                         type="text"
                         class="input"
-                        placeholder="例如：现场工控机-01"
+                        placeholder={msg.host.placeholderName}
                         value={form.name}
                         onInput={(e) => setForm({ ...form, name: e.currentTarget.value })}
                       />
                     </div>
 
                     <div class="form-field">
-                      <label class="form-label">主机地址 (IP / 域名) *</label>
+                      <label class="form-label">{msg.host.labelHostname}</label>
                       <input
                         type="text"
                         class="input"
@@ -486,7 +505,7 @@ export function HostManagerModal({
                     </div>
 
                     <div class="form-field">
-                      <label class="form-label">端口 *</label>
+                      <label class="form-label">{msg.host.labelPort}</label>
                       <input
                         type="number"
                         class="input"
@@ -498,7 +517,7 @@ export function HostManagerModal({
                     </div>
 
                     <div class="form-field">
-                      <label class="form-label">用户名 *</label>
+                      <label class="form-label">{msg.host.labelUsername}</label>
                       <input
                         type="text"
                         class="input"
@@ -509,40 +528,40 @@ export function HostManagerModal({
                     </div>
 
                     <div class="form-field">
-                      <label class="form-label">认证方式</label>
+                      <label class="form-label">{msg.host.labelAuthType}</label>
                       <select
                         class="select"
                         value={form.authType}
                         onChange={(e) => setForm({ ...form, authType: e.currentTarget.value as HostAuthType })}
                       >
-                        <option value="agent">SSH Agent / 默认密钥</option>
-                        <option value="key">指定私钥文件</option>
-                        <option value="password">密码认证</option>
+                        <option value="agent">{msg.host.authAgent}</option>
+                        <option value="key">{msg.host.authKey}</option>
+                        <option value="password">{msg.host.authPassword}</option>
                       </select>
                     </div>
 
                     {form.authType === 'key' && (
                       <>
                         <div class="form-field full">
-                          <label class="form-label">私钥文件路径</label>
+                          <label class="form-label">{msg.host.labelIdentityFile}</label>
                           <input
                             type="text"
                             class="input"
-                            placeholder="例如：~/.ssh/id_ed25519"
+                            placeholder={msg.host.placeholderIdentityFile}
                             value={form.identityFile}
                             onInput={(e) => setForm({ ...form, identityFile: e.currentTarget.value })}
                           />
                         </div>
                         <div class="form-field full">
-                          <label class="form-label">
-                            私钥口令（可选{form.hasSecret ? '，留空则保留已保存凭据' : ''}）
-                          </label>
+                          <label class="form-label">{msg.host.labelPassphrase(form.hasSecret)}</label>
                           <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                             <input
                               type={showPassphrase ? 'text' : 'password'}
                               class="input"
                               style={{ flex: 1 }}
-                              placeholder={form.hasSecret ? '••••••••（已安全保存）' : '若私钥无口令可留空'}
+                              placeholder={
+                                form.hasSecret ? msg.host.placeholderPassphraseSaved : msg.host.placeholderPassphraseEmpty
+                              }
                               value={form.passphrase}
                               onInput={(e) => setForm({ ...form, passphrase: e.currentTarget.value })}
                             />
@@ -551,7 +570,7 @@ export function HostManagerModal({
                               class="btn btn-sm"
                               onClick={() => setShowPassphrase((v) => !v)}
                             >
-                              {showPassphrase ? '隐藏' : '显示'}
+                              {showPassphrase ? msg.common.hide : msg.common.show}
                             </button>
                           </div>
                         </div>
@@ -560,15 +579,15 @@ export function HostManagerModal({
 
                     {form.authType === 'password' && (
                       <div class="form-field full">
-                        <label class="form-label">
-                          登录密码{form.hasSecret ? '（留空则保留已保存凭据）' : ''}
-                        </label>
+                        <label class="form-label">{msg.host.labelPassword(form.hasSecret)}</label>
                         <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                           <input
                             type={showPassword ? 'text' : 'password'}
                             class="input"
                             style={{ flex: 1 }}
-                            placeholder={form.hasSecret ? '••••••••（已安全保存）' : '请输入密码'}
+                            placeholder={
+                              form.hasSecret ? msg.host.placeholderPasswordSaved : msg.host.placeholderPasswordEmpty
+                            }
                             value={form.password}
                             onInput={(e) => setForm({ ...form, password: e.currentTarget.value })}
                           />
@@ -577,7 +596,7 @@ export function HostManagerModal({
                             class="btn btn-sm"
                             onClick={() => setShowPassword((v) => !v)}
                           >
-                            {showPassword ? '隐藏' : '显示'}
+                            {showPassword ? msg.common.hide : msg.common.show}
                           </button>
                         </div>
                       </div>
@@ -591,13 +610,13 @@ export function HostManagerModal({
                             checked={form.clearSecret}
                             onChange={(e) => setForm({ ...form, clearSecret: e.currentTarget.checked })}
                           />
-                          <span>清除已保存的密码/口令</span>
+                          <span>{msg.host.clearSavedSecret}</span>
                         </label>
                       </div>
                     )}
 
                     <div class="form-field">
-                      <label class="form-label">跳板机 (ProxyJump，可选)</label>
+                      <label class="form-label">{msg.host.labelProxyJump}</label>
                       <input
                         type="text"
                         class="input"
@@ -608,7 +627,7 @@ export function HostManagerModal({
                     </div>
 
                     <div class="form-field">
-                      <label class="form-label">默认远程目录（可选）</label>
+                      <label class="form-label">{msg.host.labelDefaultRemotePath}</label>
                       <input
                         type="text"
                         class="input"
@@ -628,8 +647,8 @@ export function HostManagerModal({
                           style={{ marginTop: '2px' }}
                         />
                         <div>
-                          <div style={{ fontSize: '12.5px', fontWeight: 600 }}>{MSG.host.ignoreHostKeyLabel}</div>
-                          <div class="checkbox-hint">{MSG.host.ignoreHostKeyHint}</div>
+                          <div style={{ fontSize: '12.5px', fontWeight: 600 }}>{msg.host.ignoreHostKeyLabel}</div>
+                          <div class="checkbox-hint">{msg.host.ignoreHostKeyHint}</div>
                         </div>
                       </label>
                     </div>
@@ -637,10 +656,10 @@ export function HostManagerModal({
 
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '4px' }}>
                     <button type="button" class="btn" onClick={onClose} disabled={saving}>
-                      关闭
+                      {msg.common.close}
                     </button>
                     <button type="submit" class="btn btn-primary" disabled={saving || busy}>
-                      {saving ? '保存中...' : mode === 'edit' ? '保存修改' : '添加主机'}
+                      {saving ? msg.common.saving : mode === 'edit' ? msg.host.saveChanges : msg.host.submitAddHost}
                     </button>
                   </div>
                 </form>

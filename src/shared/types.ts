@@ -1,5 +1,7 @@
 export type Side = 'local' | 'remote'
 export type LayoutMode = 'tabs' | 'split'
+export type LanguageSetting = 'auto' | 'zh-CN' | 'en'
+export type ResolvedLocale = 'zh-CN' | 'en'
 export type HostSource = 'orca' | 'ssh-config' | 'manual'
 export type HostAuthType = 'agent' | 'key' | 'password'
 export type HostConnectionState = 'disconnected' | 'connecting' | 'connected'
@@ -93,6 +95,7 @@ export interface WorkspaceHint {
 }
 
 export interface PluginUserSettings {
+  language: LanguageSetting
   defaultLayout: LayoutMode
   maxConcurrentTransfers: number
   showHiddenFiles: boolean
@@ -101,6 +104,7 @@ export interface PluginUserSettings {
 }
 
 export const DEFAULT_PLUGIN_SETTINGS: PluginUserSettings = {
+  language: 'auto',
   defaultLayout: 'split',
   maxConcurrentTransfers: 2,
   showHiddenFiles: true,
